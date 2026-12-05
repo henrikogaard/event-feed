@@ -1,0 +1,240 @@
+<?php
+/**
+ * Plugin Name: Event Feed Calendar
+ * Description: Standalone events calendar with automatic ICS / Google Calendar import, plus best-effort Facebook public-page and website (JSON-LD or CSS-selector) scraping. A clean-room replacement for The Events Calendar + Event Aggregator.
+ * Version: 1.2.0
+ * Requires at least: 6.0
+ * Requires PHP: 7.4
+ * License: GPL-2.0-or-later
+ * License URI: https://www.gnu.org/licenses/gpl-2.0.html
+ * Text Domain: event-feed-calendar
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+define( 'EFC_VERSION', '1.2.0' );
+define( 'EFC_PLUGIN_FILE', __FILE__ );
+define( 'EFC_PATH', plugin_dir_path( __FILE__ ) );
+
+require_once EFC_PATH . 'includes/class-ics-parser.php';
+require_once EFC_PATH . 'includes/class-grid.php';
+require_once EFC_PATH . 'includes/class-dom.php';
+require_once EFC_PATH . 'includes/class-dates.php';
+require_once EFC_PATH . 'includes/class-scraper.php';
+require_once EFC_PATH . 'includes/class-facebook.php';
+require_once EFC_PATH . 'includes/class-post-types.php';
+require_once EFC_PATH . 'includes/class-importer.php';
+require_once EFC_PATH . 'includes/class-calendar.php';
+require_once EFC_PATH . 'includes/class-shortcodes.php';
+require_once EFC_PATH . 'includes/class-widget.php';
+require_once EFC_PATH . 'includes/class-admin.php';
+
+final class EFC_Plugin {
+
+	const OPT_SETTINGS = 'efc_settings';
+	const CRON         = 'efc_cron_import';
+	const CRON_SCHED   = 'efc_interval';
+	const LOCK         = 'efc_import_lock';
+
+	public static function init() {
+		EFC_Post_Types::init();
+		EFC_Calendar::init();
+		EFC_Shortcodes::init();
+
+		if ( is_admin() ) {
+			EFC_Admin::init();
+		}
+
+		add_action( 'widgets_init', array( __CLASS__, 'register_widget' ) );
+
+		add_filter( 'cron_schedules', array( __CLASS__, 'cron_schedules' ) );
+		add_action( self::CRON, array( __CLASS__, 'cron_run' ) );
+	}
+
+	public static function register_widget() {
+		register_widget( 'EFC_Upcoming_Widget' );
+	}
+
+	/**
+	 * @return array
+	 */
+	public static function defaults() {
+		return array(
+			'feeds_raw'        => '',
+			'interval'         => 3600,
+			'post_status'      => 'publish',
+			'removal'          => 'draft',
+			'backfill_days'    => 30,
+			'horizon_months'   => 12,
+			'category_default' => '',
+			'week_start'       => 1,
+			'archive_view'     => 'grid',
+			'list_per_page'    => 25,
+			'events_slug'      => 'events',
+		);
+	}
+
+	/**
+	 * @return array
+	 */
+	public static function settings() {
+		$saved = get_option( self::OPT_SETTINGS, array() );
+		if ( ! is_array( $saved ) ) {
+			$saved = array();
+		}
+		return array_merge( self::defaults(), $saved );
+	}
+
+	/**
+	 * Parse one source line into a source definition.
+	 *
+	 * Syntax per line (an optional "Category :: " prefix is stripped first):
+	 *   ics https://example.com/basic.ics          (default type)
+	 *   fb https://www.facebook.com/SomePage
+	 *   html https://example.com/whats-on           (schema.org JSON-LD auto)
+	 *   html https://example.com/list {"item":...}  (custom selectors)
+	 * A facebook.com URL without a prefix is auto-detected as "fb".
+	 *
+	 * @param string $line
+	 * @return array|null { id, type, url, config, category }
+	 */
+	public static function parse_source_line( $line ) {
+		$line = trim( (string) $line );
+		if ( '' === $line || '#' === $line[0] ) {
+			return null;
+		}
+		$category = '';
+		$pos = strpos( $line, '::' );
+		if ( false !== $pos ) {
+			$category = trim( substr( $line, 0, $pos ) );
+			$line = trim( substr( $line, $pos + 2 ) );
+		}
+
+		$type = 'ics';
+		$rest = $line;
+		if ( preg_match( '/^(ics|ical|fb|facebook|html|web)\s+(.+)$/i', $line, $m ) ) {
+			$word = strtolower( $m[1] );
+			$type = in_array( $word, array( 'fb', 'facebook' ), true ) ? 'fb' : ( 'html' === $word || 'web' === $word ? 'html' : 'ics' );
+			$rest = $m[2];
+		} elseif ( false !== stripos( $line, 'facebook.com/' ) && preg_match( '#^https?://#i', $line ) ) {
+			$type = 'fb';
+			$rest = $line;
+		}
+
+		$config = array();
+		if ( 'html' === $type && preg_match( '/(\{.*\})\s*$/s', $rest, $cm ) ) {
+			$decoded = json_decode( $cm[1], true );
+			if ( is_array( $decoded ) ) {
+				$config = $decoded;
+				$rest = trim( substr( $rest, 0, strlen( $rest ) - strlen( $cm[1] ) ) );
+			}
+		}
+
+		$url = preg_replace( '#^webcal://#i', 'https://', trim( $rest ) );
+		if ( ! preg_match( '#^https?://#i', $url ) ) {
+			return null;
+		}
+		return array(
+			'id'       => substr( md5( $type . '|' . $url ), 0, 12 ),
+			'type'     => $type,
+			'url'      => $url,
+			'config'   => $config,
+			'category' => $category,
+		);
+	}
+
+	/**
+	 * Parsed source list from the settings textarea.
+	 *
+	 * @return array[] Each: { id, type, url, config, category }
+	 */
+	public static function get_feeds() {
+		$settings = self::settings();
+		$feeds = array();
+		foreach ( preg_split( '/\r\n|\r|\n/', (string) $settings['feeds_raw'] ) as $line ) {
+			$feed = self::parse_source_line( $line );
+			if ( null !== $feed ) {
+				$feeds[] = $feed;
+			}
+		}
+		return $feeds;
+	}
+
+	public static function activate() {
+		add_option( self::OPT_SETTINGS, self::defaults(), '', 'no' );
+		add_option( EFC_Importer::OPT_STATE, array(), '', 'no' );
+		add_option( EFC_Importer::OPT_LOG, array(), '', 'no' );
+		add_option( 'efc_tec_migrated', array(), '', 'no' );
+
+		EFC_Post_Types::register_all();
+		flush_rewrite_rules();
+		self::reschedule();
+	}
+
+	public static function deactivate() {
+		wp_clear_scheduled_hook( self::CRON );
+		delete_transient( self::LOCK );
+		flush_rewrite_rules();
+	}
+
+	public static function uninstall() {
+		delete_option( self::OPT_SETTINGS );
+		delete_option( EFC_Importer::OPT_STATE );
+		delete_option( EFC_Importer::OPT_LOG );
+		delete_option( 'efc_tec_migrated' );
+		delete_transient( self::LOCK );
+		delete_transient( 'efc_notice' );
+		delete_transient( 'efc_run_results' );
+		delete_transient( 'efc_test_result' );
+	}
+
+	/**
+	 * @param array $schedules
+	 * @return array
+	 */
+	public static function cron_schedules( $schedules ) {
+		$settings = self::settings();
+		$schedules[ self::CRON_SCHED ] = array(
+			'interval' => max( 900, (int) $settings['interval'] ),
+			'display'  => 'Event Feed Calendar',
+		);
+		return $schedules;
+	}
+
+	public static function reschedule() {
+		wp_clear_scheduled_hook( self::CRON );
+		if ( self::get_feeds() ) {
+			wp_schedule_event( time() + 120, self::CRON_SCHED, self::CRON );
+		}
+	}
+
+	public static function cron_run() {
+		if ( ! self::get_feeds() ) {
+			return;
+		}
+		if ( get_transient( self::LOCK ) ) {
+			return;
+		}
+		set_transient( self::LOCK, 1, 15 * MINUTE_IN_SECONDS );
+		try {
+			if ( function_exists( 'set_time_limit' ) ) {
+				@set_time_limit( 600 );
+			}
+			EFC_Importer::run_feeds();
+		} catch ( Exception $e ) {
+			EFC_Importer::log( 'Import crashed: ' . $e->getMessage(), 'error' );
+		}
+		delete_transient( self::LOCK );
+		if ( ! wp_next_scheduled( self::CRON ) ) {
+			self::reschedule();
+		}
+	}
+}
+
+register_activation_hook( __FILE__, array( 'EFC_Plugin', 'activate' ) );
+register_deactivation_hook( __FILE__, array( 'EFC_Plugin', 'deactivate' ) );
+register_uninstall_hook( __FILE__, array( 'EFC_Plugin', 'uninstall' ) );
+
+EFC_Plugin::init();

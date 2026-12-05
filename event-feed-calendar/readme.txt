@@ -1,0 +1,63 @@
+=== Event Feed Calendar ===
+Tags: calendar, events, ical, import, facebook
+Requires at least: 6.0
+Tested up to: 6.7
+Requires PHP: 7.4
+Stable tag: 1.2.0
+License: GPLv2 or later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
+
+Standalone events calendar with automatic ICS / Google Calendar import and best-effort Facebook + website scraping.
+
+== Description ==
+
+Event Feed Calendar is a complete, self-contained events calendar: it replaces both a paid calendar plugin and its paid import service. No external API, license key or subscription is required.
+
+Features:
+
+* Month grid, day lists, upcoming list, single event pages, category/venue/organizer archives
+* Automatic import from ICS sources: Google Calendar (secret iCal address), Outlook, CalDAV share links, webcal URLs, uploaded .ics files
+* Full RFC 5545 recurrence: COUNT, UNTIL, BYDAY (incl. ordinals), BYMONTHDAY, BYMONTH, BYSETPOS, WKST, EXDATE, RECURRENCE-ID overrides, cancelled events
+* Per-event timezones with correct DST handling, all-day and multi-day events
+* Best-effort scraping of public Facebook pages/groups/events and of websites (schema.org JSON-LD automatically, or your own CSS selectors)
+* Deduplication by source UID - unchanged events are never rewritten
+* Events that disappear from a source become drafts (configurable: draft / trash / leave)
+* Shortcodes [event_calendar] and [event_list], an upcoming-events widget, an "Add to calendar" .ics download and schema.org Event markup on event pages
+* One-time migrator from The Events Calendar (events, venues, organizers, categories)
+* A minimal CSS selector engine and a tolerant date parser are built in - no third-party libraries
+
+Privacy: the plugin makes outbound HTTP requests from your server only to the source URLs you configure (ICS feeds, Facebook, or websites). Nothing is sent to third parties; there is no telemetry, phone-home or license check.
+
+== Installation ==
+
+1. Upload the zip via Plugins → Add New → Upload Plugin, then activate.
+2. Add sources under Events → Feeds & Import (one per line; optional "Category ::" prefix, type prefixes ics / fb / html).
+   Example: `https://calendar.google.com/calendar/ical/…/basic.ics`
+3. Use "Test source" to preview, "Run now" to import, then Save (the schedule starts on save).
+4. Show the calendar on the archive page (default /events/) or via the [event_calendar] and [event_list] shortcodes.
+
+WP-Cron drives the schedule; on low-traffic sites trigger it from a system cron as described on the Feeds & Import screen.
+
+== Frequently Asked Questions ==
+
+= Why does a Facebook source report a login wall? =
+Facebook restricts logged-out scraping for many URLs. The plugin only fetches publicly served pages - no login, no cookies, no bot impersonation. When Facebook refuses, use an ICS feed from your own scraper as a normal `ics` source instead.
+
+= Does it import events from The Events Calendar? =
+Yes - there is a one-time migrator under Events → Feeds & Import. Recurring series built with The Events Calendar's recurrence editor migrate as single events on their first occurrence; re-import those from ICS to expand them fully.
+
+= What happens when an event is deleted from the source? =
+By default the imported event becomes a draft (so nothing is lost silently). You can switch that to trash or "leave untouched" in the settings.
+
+== Changelog ==
+
+= 1.2.0 =
+* Security: imported URLs, organizer emails and venue addresses are sanitized on write; private/internal addresses are no longer fetched (filterable via `efc_fetch_allow_private`); fixed rewrite flush when changing the events slug.
+* UX: "Today" button in the month grid, month filter on the admin events list, a source summary notice when saving settings.
+* New: "Add to calendar" .ics download on event pages, schema.org Event JSON-LD on single event pages.
+
+= 1.1.0 =
+* Facebook public page/group/event sources, website scraping (schema.org JSON-LD auto mode + custom CSS selectors), tolerant date parsing, custom CSS selector engine.
+
+= 1.0.0 =
+* Initial release: events post type, month grid/list/single views, shortcodes, widget, automatic ICS import with full recurrence support, one-time migrator from The Events Calendar.

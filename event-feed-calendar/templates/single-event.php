@@ -1,0 +1,39 @@
+<?php
+/**
+ * Single event template.
+ * Available for theme overrides at yourtheme/event-feed-calendar/single-event.php.
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+get_header();
+while ( have_posts() ) :
+	the_post();
+	$efc_details = EFC_Calendar::event_details( get_the_ID() );
+	?>
+	<article <?php post_class( 'efc-single' ); ?>>
+		<?php
+		$efc_schema = EFC_Calendar::event_schema( get_the_ID() );
+		if ( $efc_schema ) {
+			echo '<script type="application/ld+json">' . wp_json_encode( $efc_schema ) . '</script>';
+		}
+		?>
+		<header class="efc-single-header">
+			<h1 class="efc-single-title"><?php the_title(); ?></h1>
+			<?php EFC_Calendar::details_markup( $efc_details ); ?>
+		</header>
+		<div class="efc-single-content">
+			<?php the_content(); ?>
+		</div>
+		<?php
+		if ( comments_open() || get_comments_number() ) {
+			comments_template();
+		}
+		?>
+		<p class="efc-back"><a href="<?php echo esc_url( get_post_type_archive_link( EFC_Post_Types::PTYPE ) ); ?>">&laquo; <?php esc_html_e( 'Back to the calendar', 'event-feed-calendar' ); ?></a></p>
+	</article>
+	<?php
+endwhile;
+get_footer();
