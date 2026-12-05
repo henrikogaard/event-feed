@@ -67,14 +67,28 @@ final class EFC_DOM {
 			return null;
 		}
 		$doc = new DOMDocument();
-		if ( function_exists( 'libxml_use_internal_errors' ) ) {
-			libxml_use_internal_errors( true );
+		$flags = 0;
+		if ( defined( 'LIBXML_NOWARNING' ) ) {
+			$flags |= LIBXML_NOWARNING;
 		}
-		$ok = $doc->loadHTML( '<?xml encoding="UTF-8">' . $html, defined( 'LIBXML_NOWARNING' ) ? LIBXML_NOWARNING : 0 );
+		if ( defined( 'LIBXML_NONET' ) ) {
+			// Never resolve network resources while parsing HTML.
+			$flags |= LIBXML_NONET;
+		}
+		$had_errors = null;
+		if ( function_exists( 'libxml_use_internal_errors' ) ) {
+			$had_errors = libxml_use_internal_errors( true );
+		}
+		$doc->loadHTML( '<?xml encoding="UTF-8">' . $html, $flags );
 		if ( function_exists( 'libxml_clear_errors' ) ) {
 			libxml_clear_errors();
 		}
-		return $ok ? $doc : $doc;
+		if ( null !== $had_errors && function_exists( 'libxml_use_internal_errors' ) ) {
+			// Restore the previous error-handling mode (avoid polluting
+			// global libxml state for other plugins).
+			libxml_use_internal_errors( $had_errors );
+		}
+		return $doc;
 	}
 
 	/**

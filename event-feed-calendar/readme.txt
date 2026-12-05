@@ -3,7 +3,7 @@ Tags: calendar, events, ical, import, facebook
 Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.2.0
+Stable tag: 1.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -50,6 +50,10 @@ Yes - there is a one-time migrator under Events → Feeds & Import. Recurring se
 By default the imported event becomes a draft (so nothing is lost silently). You can switch that to trash or "leave untouched" in the settings.
 
 == Changelog ==
+
+= 1.2.1 =
+* Hardening: the HTML parser now sets LIBXML_NONET and restores the previous libxml error mode instead of changing global state.
+* The Events Calendar import window (backfill/horizon settings) is now honored by the feed import fetch for parity with the standalone plugin.
 
 = 1.2.0 =
 * Security: imported URLs, organizer emails and venue addresses are sanitized on write; private/internal addresses are no longer fetched (filterable via `efc_fetch_allow_private`); fixed rewrite flush when changing the events slug.

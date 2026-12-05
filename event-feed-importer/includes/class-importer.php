@@ -98,7 +98,11 @@ final class EFI_Importer {
 		$window_start = $now->modify( '-' . max( 0, (int) $settings['backfill_days'] ) . ' days' );
 		$window_end   = $now->modify( '+' . max( 1, (int) $settings['horizon_months'] ) . ' months' );
 
-		$parsed = EFI_ICS_Parser::parse( $ics, array( 'default_tz' => wp_timezone() ) );
+		$parsed = EFI_ICS_Parser::parse( $ics, array(
+			'default_tz'   => wp_timezone(),
+			'window_start' => $window_start,
+			'window_end'   => $window_end,
+		) );
 		if ( null !== $parsed['error'] ) {
 			$summary['ok']    = 0;
 			$summary['error'] = $parsed['error'];
@@ -316,7 +320,7 @@ final class EFI_Importer {
 		update_post_meta( $post_id, '_efi_time', time() );
 
 		if ( '' !== trim( $occ['location'] ) ) {
-			$meta = array( '_VenueAddress' => $occ['location'] );
+			$meta = array( '_VenueAddress' => sanitize_text_field( $occ['location'] ) );
 			if ( $occ['geo'] ) {
 				$meta['_VenueGeoLat'] = (string) $occ['geo'][0];
 				$meta['_VenueGeoLng'] = (string) $occ['geo'][1];
@@ -328,7 +332,7 @@ final class EFI_Importer {
 		}
 		if ( $occ['organizer'] && ( '' !== $occ['organizer']['name'] || '' !== $occ['organizer']['email'] ) ) {
 			$name = '' !== $occ['organizer']['name'] ? $occ['organizer']['name'] : $occ['organizer']['email'];
-			$org_id = self::find_or_create_named( 'tribe_organizer', $name, array( '_OrganizerEmail' => $occ['organizer']['email'] ) );
+			$org_id = self::find_or_create_named( 'tribe_organizer', $name, array( '_OrganizerEmail' => sanitize_email( $occ['organizer']['email'] ) ) );
 			if ( $org_id ) {
 				update_post_meta( $post_id, '_EventOrganizerID', $org_id );
 			}
@@ -370,7 +374,7 @@ final class EFI_Importer {
 			$meta['_EventTimezoneAbbr'] = $occ['start']->format( 'T' );
 			$meta['_EventAllDay']       = '';
 		}
-		$meta['_EventURL'] = $occ['url'];
+		$meta['_EventURL'] = esc_url_raw( $occ['url'] );
 		return $meta;
 	}
 
@@ -581,18 +585,57 @@ final class EFI_Importer {
 	}
 
 	/**
-	 * Fetch a feed with a WordPress HTTP helper.
+	 * Fetch a feed with a WordPress HTTP helper. Private/internal
+	 * addresses are refused unless the site itself runs locally or the
+	 * "efi_fetch_allow_private" filter opts in.
 	 *
 	 * @param string $url
 	 * @return array|WP_Error
 	 */
 	private static function fetch( $url ) {
 		$url = preg_replace( '#^webcal://#i', 'https://', trim( $url ) );
+		if ( ! self::url_allowed( $url ) ) {
+			return new WP_Error( 'efi_blocked_url', 'Requests to private or internal addresses are blocked by the importer.' );
+		}
 		return wp_remote_get( $url, array(
 			'timeout'     => 30,
 			'redirection' => 3,
 			'user-agent'  => 'EventFeedImporter/1.0 (+WordPress)',
 		) );
+	}
+
+	/**
+	 * Whether the fetcher may request this URL.
+	 *
+	 * @param string $url
+	 * @return bool
+	 */
+	private static function url_allowed( $url ) {
+		if ( apply_filters( 'efi_fetch_allow_private', false ) ) {
+			return true;
+		}
+		$host = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
+		if ( '' === $host ) {
+			return false;
+		}
+		// The site's own host is always allowed (local development,
+		// testing and same-origin calendars).
+		$site_host = strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
+		if ( '' !== $site_host && $host === $site_host ) {
+			return true;
+		}
+		// Local/dev installs: allow everything so developers can test
+		// against localhost containers without touching the filter.
+		if ( '' !== $site_host && ( 'localhost' === $site_host || preg_match( '/^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/', $site_host ) ) ) {
+			return true;
+		}
+		$ip = filter_var( $host, FILTER_VALIDATE_IP ) ? $host : gethostbyname( $host );
+		if ( ! filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+			// Unresolvable: let the HTTP layer produce the real error.
+			return true;
+		}
+		// Reject loopback/link-local/private/reserved ranges otherwise.
+		return (bool) filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE );
 	}
 
 	/**

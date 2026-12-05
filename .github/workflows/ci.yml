@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['7.4', '8.2', '8.3']
+    container: php:${{ matrix.php }}-cli
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Lint all PHP files
+        run: |
+          find . -path ./.git -prune -o -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: ICS parser suite (116 checks)
+        run: php tests/parser-test.php
+
+      - name: Month grid suite (31 checks)
+        run: php tests/grid-test.php
+
+      - name: Scraper suite (70 checks)
+        run: php tests/scraper-test.php
