@@ -152,6 +152,14 @@ final class EFC_Calendar {
 		return array_map( 'intval', $q->posts );
 	}
 
+	public static function matches_kind( $title, $slugs, $filter ) {
+		$terms_to_match = array_map( 'sanitize_title', array_merge( array( $filter['label'] ), $filter['words'] ) );
+		$pattern = '/(?:' . implode( '|', array_map( static function ( $term ) {
+			return preg_quote( $term, '/' );
+		}, $filter['words'] ) ) . ')/iu';
+		return array_intersect( $terms_to_match, $slugs ) || preg_match( $pattern, $title );
+	}
+
 	// Match existing titles and categories without rewriting migrated or imported taxonomy.
 	private static function restrict_kind( &$query, $kind ) {
 		if ( ! $kind ) {
@@ -161,10 +169,6 @@ final class EFC_Calendar {
 		if ( ! $filter ) {
 			return;
 		}
-		$terms_to_match = array_map( 'sanitize_title', array_merge( array( $filter['label'] ), $filter['words'] ) );
-		$pattern = '/(?:' . implode( '|', array_map( static function ( $term ) {
-			return preg_quote( $term, '/' );
-		}, $filter['words'] ) ) . ')/iu';
 		$posts = get_posts( array(
 			'post_type' => EFC_Post_Types::PTYPE, 'post_status' => 'publish', 'has_password' => false,
 			'numberposts' => -1, 'update_post_meta_cache' => false,
@@ -173,7 +177,7 @@ final class EFC_Calendar {
 		foreach ( $posts as $post ) {
 			$terms = get_the_terms( $post, 'ef_event_cat' );
 			$slugs = is_array( $terms ) ? wp_list_pluck( $terms, 'slug' ) : array();
-			if ( array_intersect( $terms_to_match, $slugs ) || preg_match( $pattern, $post->post_title ) ) {
+			if ( self::matches_kind( $post->post_title, $slugs, $filter ) ) {
 				$ids[] = $post->ID;
 			}
 		}
@@ -502,6 +506,7 @@ final class EFC_Calendar {
 			}
 		}
 		$details = array(
+			'point'     => EFC_Hub::point( $post_id ),
 			'credits'   => $credits,
 			'when'      => self::event_date_range_html( $post_id ),
 			'url'       => (string) get_post_meta( $post_id, '_ef_url', true ),
@@ -645,9 +650,9 @@ final class EFC_Calendar {
 			echo '<div class="efc-credit">' . esc_html( $credit ) . '</div>';
 		}
 		echo '<div class="efc-links">';
-		if ( $details['venue'] ) {
+		if ( $details['venue'] || ! empty( $details['point'] ) ) {
 			$venue = $details['venue'];
-			$query = $venue['address'] ?: $venue['name'];
+			$query = ! empty( $details['point'] ) ? implode( ',', $details['point'] ) : ( $venue['address'] ?: $venue['name'] );
 			printf( '<a href="%s">%s</a>', esc_url( 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode( $query ) ), esc_html__( 'Show map', 'event-feed-calendar' ) );
 		}
 		if ( $details['facebook'] ) {

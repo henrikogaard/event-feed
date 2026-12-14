@@ -149,10 +149,20 @@ and add `define( 'DISABLE_WP_CRON', true );` in `wp-config.php` if you like.
   recipient count is the number attempted so far. History starts with the
   first event alert after installation, excludes tests and invitations, and
   contains no email addresses. WordPress acceptance does not prove delivery.
-- Alerts cover newly published upcoming events across the calendar. Each
-  occurrence is a separate event. Edits, repeat imports, past events and
-  legacy migration do not send alerts. Finish bulk imports before enabling
-  alerts. WP-Cron processes up to 20 recipients per batch using individual
+- In **Follow events**, choose calendar sync or email. Email defaults to
+  each newly published upcoming event. A subscriber can enter their address
+  again, select preferences and confirm by email to replace their choices.
+  Empty activity selection matches all events. Existing subscribers keep
+  their original frequency and scope. The Monday digest covers the next
+  seven days from 08:00 site time. Reminders and change notices are separate
+  opt-ins. Hourly processing aims for 22–24 hours before the start and skips
+  missed windows. The digest and reminders use the WordPress site clock.
+- Changes to an upcoming event's details and withdrawals are checked after a
+  90-second delay. A withdrawal means the post is no longer publicly listed.
+  A feed configured to leave missing events published cannot indicate their
+  cancellation. Repeat imports of unchanged events stay silent.
+  Each occurrence is independent. Finish bulk imports before enabling alerts.
+  WP-Cron processes up to 20 recipients per batch using individual
   `wp_mail` calls. Timing depends on cron and the site's mail transport.
   Failed deliveries are logged by event ID and are not retried automatically.
 - Turning alerts off closes signup and invalidates pending confirmations and
@@ -161,8 +171,9 @@ and add `define( 'DISABLE_WP_CRON', true );` in `wp-config.php` if you like.
   Every event alert has a personal unsubscribe link. No login is required,
   and unsubscribing works while delivery is off.
 - Public signup uses a hidden bot trap. Confirmation emails are limited to
-  one per address per 15 minutes and three per address in a rolling 24 hours,
-  shared across public signup and administrator invitations. The site also
+  one per address per 15 minutes for signup and separately per event for
+  attendance. The cap of three messages per address in a rolling 24 hours
+  is shared across signup, administrator invitations and RSVPs. The site also
   limits requests by IP. The counters use expiring WordPress transients.
   Clearing the transient cache can reset the limits. Purge cached calendar
   pages after upgrading so the signup form includes the new field.
@@ -173,7 +184,28 @@ and add `define( 'DISABLE_WP_CRON', true );` in `wp-config.php` if you like.
 - Add a **Regular activities** heading, schedule lines such as
   `Wednesday | 18:00`, and details with links. This information appears in
   the unfiltered list and optionally under one filter key. It never creates
-  events or calendar entries. A blank heading hides it.
+  events or calendar entries. A blank heading hides it. An optional diving
+  illustration can accompany the schedule.
+- With email enabled, visitors can RSVP to a future public event. The
+  confirmation link expires in 24 hours or when the event begins. Keep the
+  original email to withdraw. RSVPs are independent of alert subscriptions
+  and Facebook. Administrators see confirmed addresses in the event editor.
+  The hourly job removes them 30 days after the event ends or after deletion.
+  Disable attendance confirmations separately in settings if desired.
+- Set the meeting point as decimal latitude and longitude in the event editor
+  to override imported ICS GEO. The map covers upcoming locations on the
+  current list page. Opening it loads tiles from [OpenStreetMap](https://www.openstreetmap.org/copyright).
+  Single event pages have directions and sharing options. Messenger requires
+  a compatible app on mobile. Desktop users paste the copied link in Messenger.
+  Choose public images in the editor to display a gallery once an event ends.
+- For an upcoming event within nine days, WordPress requests the nearest
+  forecast from [MET Norway](https://api.met.no/weatherapi/locationforecast/2.0/documentation)
+  and, in the Norwegian region, daily high and low tide predictions from
+  [Kartverket](https://vannstand.kartverket.no/tideapi_no.html). Requests use
+  rounded public coordinates, the site URL and, for tides, the date. Results
+  are cached for an hour. Unavailable data is omitted. Times use the site
+  timezone. Administrators can turn these requests off under Feeds & Import.
+  Review your privacy notice before enabling services that handle visitor data.
 - Cards and event pages prefer the featured image. ICS IMAGE and image ATTACH
   can supply covers. By default a remote cover loads in the visitor's browser.
   To copy authorized images into the Media Library, configure their HTTPS

@@ -482,6 +482,7 @@ final class EFC_Importer {
 		}
 		$post_id = (int) $post_id;
 		delete_post_meta( $post_id, '_ef_removed_status' );
+		update_post_meta( $post_id, '_ef_import_point', empty( $occ['geo'] ) ? '' : implode( ',', $occ['geo'] ) );
 
 		foreach ( self::event_meta( $occ ) as $k => $v ) {
 			update_post_meta( $post_id, $k, $v );
@@ -605,7 +606,8 @@ final class EFC_Importer {
 			$occ['location'],
 			$occ['url'],
 			$occ['organizer'] ? $occ['organizer']['email'] . '~' . $occ['organizer']['name'] : '',
-			(string) $category . ( empty( $occ['image'] ) ? '' : '|' . $occ['image'] )
+			(string) $category . ( empty( $occ['geo'] ) ? '' : '|geo:' . implode( ',', $occ['geo'] ) )
+				. ( empty( $occ['image'] ) ? '' : '|' . $occ['image'] )
 				. ( empty( $occ['created_by'] ) && empty( $occ['shared_by'] ) ? '' : wp_json_encode( array( $occ['created_by'] ?? '', $occ['shared_by'] ?? '' ) ) ),
 		) ) );
 	}

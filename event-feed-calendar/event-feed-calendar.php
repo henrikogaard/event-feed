@@ -32,6 +32,8 @@ require_once EFC_PATH . 'includes/class-shortcodes.php';
 require_once EFC_PATH . 'includes/class-widget.php';
 require_once EFC_PATH . 'includes/class-admin.php';
 require_once EFC_PATH . 'includes/class-alerts.php';
+require_once EFC_PATH . 'includes/class-bulletins.php';
+require_once EFC_PATH . 'includes/class-hub.php';
 require_once EFC_PATH . 'includes/class-subscribers.php';
 
 final class EFC_Plugin {
@@ -47,6 +49,7 @@ final class EFC_Plugin {
 		EFC_Calendar::init();
 		EFC_Shortcodes::init();
 		EFC_Alerts::init();
+		EFC_Bulletins::init();
 		EFC_Subscribers::init();
 
 		if ( is_admin() ) {
@@ -85,6 +88,9 @@ final class EFC_Plugin {
 			'list_per_page'    => 25,
 			'email_alerts'     => '',
 			'filters'          => '',
+			'notice_art'       => '',
+			'disable_rsvp'     => false,
+			'disable_conditions' => false,
 			'notice_title'     => '',
 			'notice_times'     => '',
 			'notice_text'      => '',
@@ -212,12 +218,16 @@ final class EFC_Plugin {
 
 	public static function deactivate() {
 		wp_unschedule_hook( EFC_Alerts::HOOK );
+		foreach ( array( 'efc_hourly', 'efc_monday', 'efc_send_batch', 'efc_check_change' ) as $hook ) {
+			wp_unschedule_hook( $hook );
+		}
 		wp_clear_scheduled_hook( self::CRON );
 		delete_transient( self::LOCK );
 		delete_option( 'rewrite_rules' );
 	}
 
 	public static function uninstall() {
+		self::deactivate();
 		EFC_Alerts::uninstall();
 		delete_option( self::OPT_SETTINGS );
 		delete_option( EFC_Importer::OPT_STATE );
