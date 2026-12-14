@@ -8,6 +8,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+wp_enqueue_script( 'efc-subscribe', plugins_url( 'assets/subscribe.js', EFC_PLUGIN_FILE ), array(), filemtime( EFC_PATH . 'assets/subscribe.js' ), true );
 get_header();
 while ( have_posts() ) :
 	the_post();
@@ -22,8 +23,13 @@ while ( have_posts() ) :
 		?>
 		<header class="efc-single-header">
 			<h1 class="efc-single-title"><?php the_title(); ?></h1>
+			<?php $efc_photo = EFC_Calendar::photo( get_the_ID(), 'large' ); ?>
+			<?php if ( $efc_photo && ! post_password_required() ) : ?>
+				<img class="efc-single-cover" src="<?php echo esc_url( $efc_photo ); ?>" alt="" referrerpolicy="no-referrer" />
+			<?php endif; ?>
 			<?php EFC_Calendar::details_markup( $efc_details ); ?>
 		</header>
+		<?php if ( ! post_password_required() && 'publish' === get_post_status() ) require EFC_PATH . 'templates/participate.php'; ?>
 		<div class="efc-single-content">
 			<?php the_content(); ?>
 		</div>

@@ -37,6 +37,7 @@ final class EFI_Plugin {
 
 		add_filter( 'cron_schedules', array( __CLASS__, 'cron_schedules' ) );
 		add_action( self::CRON, array( __CLASS__, 'cron_run' ) );
+		add_action( 'wp_loaded', array( __CLASS__, 'ensure_schedule' ) );
 
 		add_action( 'admin_menu', array( __CLASS__, 'admin_menu' ) );
 		add_action( 'admin_init', array( __CLASS__, 'maybe_save_settings' ) );
@@ -140,7 +141,12 @@ final class EFI_Plugin {
 
 	public static function reschedule() {
 		wp_clear_scheduled_hook( self::CRON );
-		if ( self::get_feeds() ) {
+		self::ensure_schedule();
+	}
+
+	// Recover a missing cron entry without resetting an existing run's due time.
+	public static function ensure_schedule() {
+		if ( ! wp_next_scheduled( self::CRON ) && self::get_feeds() ) {
 			wp_schedule_event( time() + 120, self::CRON_SCHED, self::CRON );
 		}
 	}
@@ -162,9 +168,7 @@ final class EFI_Plugin {
 			EFI_Importer::log( 'Import crashed: ' . $e->getMessage(), 'error' );
 		}
 		delete_transient( self::LOCK );
-		if ( ! wp_next_scheduled( self::CRON ) ) {
-			self::reschedule();
-		}
+		self::ensure_schedule();
 	}
 
 	/**
@@ -223,7 +227,7 @@ final class EFI_Plugin {
 
 		$in = $_POST;
 		$settings = array(
-			'feeds_raw'        => sanitize_textarea_field( wp_unslash( isset( $in['efi_feeds'] ) ? $in['efi_feeds'] : '' ) ),
+			'feeds_raw'        => trim( wp_strip_all_tags( wp_unslash( $in['efi_feeds'] ?? '' ) ) ),
 			'interval'         => 3600,
 			'post_status'      => in_array( isset( $in['efi_post_status'] ) ? $in['efi_post_status'] : '', array( 'publish', 'draft', 'pending' ), true ) ? $in['efi_post_status'] : 'publish',
 			'removal'          => in_array( isset( $in['efi_removal'] ) ? $in['efi_removal'] : '', array( 'leave', 'draft', 'trash' ), true ) ? $in['efi_removal'] : 'draft',

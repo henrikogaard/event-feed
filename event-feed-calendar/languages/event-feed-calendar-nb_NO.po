@@ -1,0 +1,475 @@
+msgid ""
+msgstr ""
+"Language: nb_NO\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "Events"
+msgstr "Aktiviteter"
+
+msgid "Upcoming events"
+msgstr "Kommende aktiviteter"
+
+msgid "Recent events"
+msgstr "Siste aktiviteter"
+
+msgid "Calendar"
+msgstr "Måned"
+
+msgid "Upcoming"
+msgstr "Liste"
+
+msgid "Today"
+msgstr "I dag"
+
+msgid "Search events"
+msgstr "Søk etter aktiviteter"
+
+msgid "Search"
+msgstr "Søk"
+
+msgid "Date"
+msgstr "Dato"
+
+msgid "No events found."
+msgstr "Ingen aktiviteter funnet."
+
+msgid "When"
+msgstr "Tid"
+
+msgid "Venue"
+msgstr "Sted"
+
+msgid "Organizer"
+msgstr "Arrangør"
+
+msgid "Categories"
+msgstr "Kategorier"
+
+msgid "Website"
+msgstr "Nettside"
+
+msgid "Add to calendar"
+msgstr "Legg til i kalender"
+
+msgid "Download .ics"
+msgstr "Last ned .ics"
+
+msgid "Back to the calendar"
+msgstr "Tilbake til kalenderen"
+
+msgid "Back to calendar"
+msgstr "Tilbake til kalenderen"
+
+msgid "%d more"
+msgstr "%d flere"
+
+msgid "No upcoming events."
+msgstr "Ingen kommende aktiviteter."
+
+msgid "View calendar &rarr;"
+msgstr "Vis kalenderen &rarr;"
+
+msgid "Event"
+msgstr "Aktivitet"
+
+msgid "Add Event"
+msgstr "Legg til aktivitet"
+
+msgid "Edit Event"
+msgstr "Rediger aktivitet"
+
+msgid "View Event"
+msgstr "Vis aktivitet"
+
+msgid "Event Categories"
+msgstr "Aktivitetskategorier"
+
+msgid "Venues"
+msgstr "Steder"
+
+msgid "Organizers"
+msgstr "Arrangører"
+
+msgid "Past events"
+msgstr "Tidligere aktiviteter"
+
+msgid "Show more"
+msgstr "Vis flere"
+
+msgid "Show map"
+msgstr "Vis kart"
+
+msgid "View on Facebook"
+msgstr "Se på Facebook"
+
+msgid "Subscribe to calendar"
+msgstr "Abonner på kalenderen"
+
+msgid "Apple Calendar"
+msgstr "Apple Kalender"
+
+msgid "Google Calendar"
+msgstr "Google Kalender"
+
+msgid "New events and changes appear automatically when your calendar app refreshes. This can take several hours."
+msgstr "Nye aktiviteter og endringer vises automatisk når kalenderen din oppdateres. Det kan ta flere timer."
+
+msgid "Or copy the link and subscribe by URL. In Google Calendar, use Other calendars → From URL on a computer."
+msgstr "Du kan også kopiere lenken og abonnere via nettadresse. I Google Kalender på PC velger du Andre kalendere → Fra nettadresse."
+
+msgid "Calendar URL"
+msgstr "Kalenderlenke"
+
+msgid "Copy link"
+msgstr "Kopier lenke"
+
+msgid "Copied"
+msgstr "Lenken er kopiert."
+
+msgid "Copy the selected link manually."
+msgstr "Kopier den markerte lenken manuelt."
+
+msgid "Calendar import failed or is overdue. Check source status."
+msgstr "Kalenderimporten har feilet eller er forsinket. Sjekk status for kildene."
+
+msgid "Created by %s"
+msgstr "Opprettet av %s"
+
+msgid "Shared by %s"
+msgstr "Delt av %s"
+
+msgid "All events"
+msgstr "Alle aktiviteter"
+
+msgid "Activity type"
+msgstr "Aktivitetstype"
+
+msgid "Activity filters"
+msgstr "Aktivitetsfilter"
+
+msgid "Regular activities"
+msgstr "Faste aktiviteter"
+
+msgid "Public credit"
+msgstr "Offentlig kreditering"
+
+msgid "Email alerts"
+msgstr "E-postvarsler"
+
+msgid "Enable public signup and email delivery for new events"
+msgstr "Åpne for påmelding og send e-post om nye aktiviteter"
+
+msgid "Only confirmed subscribers receive alerts. Turning this off stops signups and delivery. Existing subscriptions are retained."
+msgstr "Bare bekreftede abonnenter mottar varsler. Når valget er slått av, stopper påmelding og utsending. Eksisterende abonnementer beholdes."
+
+msgid "Email me about new events"
+msgstr "Få e-post om nye aktiviteter"
+
+msgid "Email address"
+msgstr "E-postadresse"
+
+msgid "Send confirmation"
+msgstr "Send bekreftelse"
+
+msgid "Confirm your address by email. Get one message per new event and unsubscribe whenever you like."
+msgstr "Bekreft e-postadressen din for å få ett varsel per ny aktivitet. Du kan melde deg av når som helst."
+
+msgid "Confirm email alerts"
+msgstr "Bekreft e-postvarsler"
+
+msgid "Unsubscribe"
+msgstr "Meld meg av"
+
+msgid "Confirm event alerts for %s"
+msgstr "Bekreft varsler om nye aktiviteter hos %s"
+
+msgid "Confirm within 24 hours to receive email about new events. If you did not ask for this, ignore this message."
+msgstr "Bekreft innen 24 timer for å få e-post om nye aktiviteter. Hvis du ikke ba om dette, kan du se bort fra meldingen."
+
+msgid "New event at %1$s — %2$s"
+msgstr "Ny aktivitet hos %1$s – %2$s"
+
+msgid "Check your inbox for a confirmation link. Already subscribed? No action needed."
+msgstr "Se etter en bekreftelseslenke i innboksen. Abonnerer du allerede, trenger du ikke gjøre noe."
+
+msgid "You will now get email about new events."
+msgstr "Du får nå e-post om nye aktiviteter."
+
+msgid "You have unsubscribed from event alerts."
+msgstr "Du er nå avmeldt e-postvarsler."
+
+msgid "Invalid or expired request. Please try again."
+msgstr "Ugyldig eller utløpt forespørsel. Prøv igjen."
+
+msgid "Could not send confirmation. Please try again later."
+msgstr "Kunne ikke sende bekreftelse. Prøv igjen senere."
+
+msgid "You cannot send this test email."
+msgstr "Du kan ikke sende denne testmeldingen."
+
+msgid "Event alerts for %s"
+msgstr "Varsler om aktiviteter hos %s"
+
+msgid "This is a test of the calendar email alert. No new event or subscription was created."
+msgstr "Dette er en test av e-postvarsler fra kalenderen. Det er ikke opprettet noen ny aktivitet eller noe abonnement."
+
+msgid "Test email alerts"
+msgstr "Test e-postvarsler"
+
+msgid "Send me a test email"
+msgstr "Send meg en testmelding"
+
+msgid "Sends one sample to %s without changing subscriptions or alert settings."
+msgstr "Sender én testmelding til %s uten å endre abonnementer eller varselinnstillinger."
+
+msgid "WordPress accepted the test email. Check your inbox and spam folder."
+msgstr "WordPress tok imot testmeldingen for utsending. Sjekk innboksen og søppelpostmappen."
+
+msgid "WordPress could not send the test email."
+msgstr "WordPress kunne ikke sende testmeldingen."
+
+msgid "Subscribers"
+msgstr "Abonnenter"
+
+msgid "You cannot manage these subscriptions."
+msgstr "Du har ikke tilgang til å administrere disse abonnementene."
+
+msgid "Confirmed on"
+msgstr "Bekreftet"
+
+msgid "Confirmed"
+msgstr "Bekreftet"
+
+msgid "Pending"
+msgstr "Venter på bekreftelse"
+
+msgid "Notification history"
+msgstr "Varslingshistorikk"
+
+msgid "Confirmation requested. Existing subscribers and recent requests are skipped."
+msgstr "Bekreftelse er forespurt. Vi hopper over eksisterende abonnenter og nylige forespørsler."
+
+msgid "Subscription removed."
+msgstr "Abonnementet er fjernet."
+
+msgid "Confirmation request cancelled."
+msgstr "Forespørselen om bekreftelse er avbrutt."
+
+msgid "Check the email address and make sure alerts are enabled."
+msgstr "Kontroller e-postadressen og at varsler er aktivert."
+
+msgid "Could not remove this record. Please try again."
+msgstr "Kunne ikke fjerne oppføringen. Prøv igjen."
+
+msgid "Alerts enabled"
+msgstr "Varsler er på"
+
+msgid "Alerts disabled"
+msgstr "Varsler er av"
+
+msgid "Last notification accepted by WordPress: %s"
+msgstr "Siste varsel godtatt av WordPress: %s"
+
+msgid "Settings"
+msgstr "Innstillinger"
+
+msgid "Counts cover event alerts since tracking began. WordPress acceptance does not guarantee inbox delivery. Test messages and invitations are excluded."
+msgstr "Tallene gjelder aktivitetsvarsler fra og med første registrerte utsending. Selv om WordPress godtok en melding, er det ingen garanti for at den kom frem. Testmeldinger og invitasjoner er utelatt."
+
+msgid "Last attempt"
+msgstr "Siste forsøk"
+
+msgid "Recipients"
+msgstr "Mottakere"
+
+msgid "Accepted"
+msgstr "Godtatt"
+
+msgid "Failed"
+msgstr "Mislyktes"
+
+msgid "Search by email"
+msgstr "Søk etter e-postadresse"
+
+msgid "Clear"
+msgstr "Nullstill"
+
+msgid "Export all confirmed (CSV)"
+msgstr "Eksporter alle bekreftede (CSV)"
+
+msgid "Invite a subscriber"
+msgstr "Inviter en abonnent"
+
+msgid "The recipient must confirm within 24 hours to receive event alerts."
+msgstr "Mottakeren må bekrefte innen 24 timer for å få varsler om nye aktiviteter."
+
+msgid "Expires"
+msgstr "Utløper"
+
+msgid "Actions"
+msgstr "Handlinger"
+
+msgid "No event notifications recorded yet."
+msgstr "Ingen aktivitetsvarsler er registrert ennå."
+
+msgid "No matching subscribers."
+msgstr "Ingen abonnenter funnet."
+
+msgid "Remove subscriber"
+msgstr "Fjern abonnent"
+
+msgid "Cancel request"
+msgstr "Avbryt forespørsel"
+
+msgid "Remove %s from this list?"
+msgstr "Vil du fjerne %s fra listen?"
+
+msgid "Confirm removal"
+msgstr "Bekreft fjerning"
+
+msgid "Previous"
+msgstr "Forrige"
+
+msgid "Page %1$d of %2$d"
+msgstr "Side %1$d av %2$d"
+
+msgid "Next"
+msgstr "Neste"
+
+msgid "Leave this field empty"
+msgstr "La dette feltet stå tomt"
+
+msgid "24-hour reminders"
+msgstr "Påminnelse dagen før"
+
+msgid "All"
+msgstr "Alle"
+
+msgid "Changes and cancellations"
+msgstr "Endringer og avlysninger"
+
+msgid "Check your inbox for a confirmation link. If already confirmed, no action is needed."
+msgstr "Se etter en bekreftelseslenke i innboksen. Har du allerede bekreftet, trenger du ikke gjøre noe."
+
+msgid "Choose activities and frequency"
+msgstr "Velg aktiviteter og hvor ofte du vil få e-post"
+
+msgid "Clear filters"
+msgstr "Nullstill søket"
+
+msgid "Confirm attendance"
+msgstr "Bekreft påmelding"
+
+msgid "Confirm or withdraw by email. Only site administrators can see your address. This does not subscribe you to alerts."
+msgstr "Bekreft påmeldingen eller meld deg av via e-post. Bare administratorene ser adressen din. Du blir ikke abonnent på e-postvarsler."
+
+msgid "Confirm within 24 hours and before the event starts. Ignore this message if you did not request it."
+msgstr "Bekreft innen 24 timer og før aktiviteten starter. Se bort fra meldingen hvis du ikke ba om påmelding."
+
+msgid "Confirmed attendees"
+msgstr "Bekreftede deltakere"
+
+msgid "Disable attendance confirmations"
+msgstr "Slå av påmelding til aktiviteter"
+
+msgid "Disable forecasts from MET Norway and Kartverket for public coordinates"
+msgstr "Slå av varsler fra MET Norway og Kartverket for offentlige koordinater"
+
+msgid "Each new event"
+msgstr "Hver ny aktivitet"
+
+msgid "Email frequency"
+msgstr "Hvor ofte vil du få e-post?"
+
+msgid "Enter your address to subscribe or change preferences. Confirm by email and unsubscribe at any time."
+msgstr "Skriv inn adressen din for å abonnere eller endre valg. Bekreft på e-post. Du kan melde deg av når som helst."
+
+msgid "Event cancelled or withdrawn"
+msgstr "Aktivitet avlyst eller trukket tilbake"
+
+msgid "Event details"
+msgstr "Se aktivitet"
+
+msgid "Event reminder"
+msgstr "Påminnelse om aktivitet"
+
+msgid "Event updated"
+msgstr "Aktivitet oppdatert"
+
+msgid "Follow events"
+msgstr "Følg aktiviteter"
+
+msgid "Forecast near the meeting point"
+msgstr "Varsel ved oppmøtestedet"
+
+msgid "High tide"
+msgstr "Flo"
+
+msgid "Leave empty for all activities"
+msgstr "La alle stå tomme for å få alle aktiviteter"
+
+msgid "Low tide"
+msgstr "Fjære"
+
+msgid "Map of events on this page"
+msgstr "Vis aktivitetene på kart"
+
+msgid "Meeting point (latitude, longitude)"
+msgstr "Oppmøtested (breddegrad, lengdegrad)"
+
+msgid "Open photo"
+msgstr "Åpne bilde"
+
+msgid "Photos after the event (image IDs)"
+msgstr "Bilder etter aktiviteten (bilde-ID-er)"
+
+msgid "RSVP"
+msgstr "Meld deg på"
+
+msgid "Select photos"
+msgstr "Velg bilder"
+
+msgid "Share"
+msgstr "Del"
+
+msgid "Show a diving illustration"
+msgstr "Vis en dykkerillustrasjon"
+
+msgid "This week’s events"
+msgstr "Ukens aktiviteter"
+
+msgid "Weekly digest"
+msgstr "Ukentlig oversikt"
+
+msgid "Withdraw my RSVP"
+msgstr "Trekk påmeldingen"
+
+msgid "Your RSVP has been withdrawn."
+msgstr "Du har trukket påmeldingen din."
+
+msgid "Your attendance is confirmed. Keep your email to withdraw later."
+msgstr "Du er påmeldt. Ta vare på e-posten hvis du vil melde deg av senere."
+
+msgid "Your email preferences have been confirmed."
+msgstr "Du har bekreftet valgene dine for e-postvarsler."
+
+msgid "Paste the copied link in Messenger."
+msgstr "Lim inn den kopierte lenken i Messenger."
+
+msgid "Notify me"
+msgstr "Få varsel"
+
+msgid "of"
+msgstr "av"
+
+msgid "Email"
+msgstr "E-post"
+
+msgid "Calendar subscription"
+msgstr "Kalender"
+
+msgid "Show more activities"
+msgstr "Vis flere aktiviteter"
+
+msgid "Explicit cancellations apply immediately. Past events stay published if missing. Future events must be missing from two complete, nonempty imports."
+msgstr "Avlysninger behandles med en gang. Tidligere aktiviteter forblir publisert selv om de mangler i kilden. Kommende aktiviteter må mangle i to fullstendige importer med innhold."

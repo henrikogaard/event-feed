@@ -12,6 +12,9 @@ final class EFC_Shortcodes {
 	public static function init() {
 		add_shortcode( 'event_calendar', array( __CLASS__, 'calendar' ) );
 		add_shortcode( 'event_list', array( __CLASS__, 'list' ) );
+		if ( ! shortcode_exists( 'eventlist' ) ) {
+			add_shortcode( 'eventlist', array( __CLASS__, 'list' ) );
+		}
 	}
 
 	/**
@@ -27,8 +30,7 @@ final class EFC_Shortcodes {
 			'venue' => '',
 		), $atts, 'event_calendar' );
 
-		$settings = EFC_Plugin::settings();
-		$ym = sanitize_text_field( $atts['month'] );
+		$ym = sanitize_text_field( $_GET['efm'] ?? $atts['month'] );
 		if ( '' === $ym ) {
 			$ym = ( new DateTimeImmutable( 'now', wp_timezone() ) )->format( 'Y-m' );
 		}
@@ -38,6 +40,16 @@ final class EFC_Shortcodes {
 			$base = get_post_type_archive_link( EFC_Post_Types::PTYPE );
 		}
 
+		if ( isset( $_GET['efday'] ) && EFC_Calendar::day_range_ts( $_GET['efday'] ) ) {
+			$data = EFC_Calendar::list_data( array(
+				'mode' => 'day', 'ymd' => $_GET['efday'], 'cat' => $atts['cat'], 'venue' => $atts['venue'],
+				'page' => absint( $_GET['efp'] ?? 1 ),
+			) );
+			ob_start();
+			EFC_Calendar::list_markup( $data );
+			printf( '<a href="%s">%s</a>', esc_url( add_query_arg( 'efm', substr( $_GET['efday'], 0, 7 ), $base ) ), esc_html__( 'Back to calendar', 'event-feed-calendar' ) );
+			return ob_get_clean();
+		}
 		$data = EFC_Calendar::month_data( $ym, array(
 			'cat'      => $atts['cat'],
 			'venue'    => $atts['venue'],
@@ -58,10 +70,10 @@ final class EFC_Shortcodes {
 	 * @param array $atts
 	 * @return string
 	 */
-	public static function list( $atts ) {
+	public static function list( $atts, $content = null, $tag = 'event_list' ) {
 		$atts = shortcode_atts( array(
 			'limit' => 10,
-			'days'  => 60,
+			'days'  => 'eventlist' === $tag ? 365 : 60,
 			'cat'   => '',
 			'venue' => '',
 			'mode'  => 'upcoming',
@@ -76,7 +88,9 @@ final class EFC_Shortcodes {
 			'mode'     => 'upcoming' === $atts['mode'] ? 'upcoming' : 'month',
 			'ym'       => ( new DateTimeImmutable( 'now', wp_timezone() ) )->format( 'Y-m' ),
 			'days'     => (int) $atts['days'],
-			'per_page' => (int) $atts['limit'],
+			'show_recent' => 'eventlist' === $tag,
+			'page'     => absint( $_GET['efp'] ?? 1 ),
+			'per_page' => max( 1, (int) trim( $atts['limit'], '»«“”″' ) ),
 			'cat'      => $atts['cat'],
 			'venue'    => $atts['venue'],
 			'base_url' => $base,

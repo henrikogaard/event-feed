@@ -253,6 +253,7 @@ final class EFC_Facebook {
 			'description_html' => null,
 			'location'         => $place,
 			'url'              => $url,
+			'image'            => $ev['cover_photo']['photo']['image']['uri'] ?? $ev['cover_photo']['image']['uri'] ?? '',
 			'geo'              => null,
 			'organizer'        => null,
 			'status'           => 'CONFIRMED',

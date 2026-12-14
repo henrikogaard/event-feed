@@ -20,9 +20,8 @@ Choose ONE:
 
 1. WordPress admin → Plugins → Add New → Upload Plugin → pick the zip →
    Activate.
-2. (Feed Calendar only) If The Events Calendar was active, deactivate it
-   first only if the "events" URL slug collides, or change the slug under
-   Events → Feeds & Import. Then run the migration *before* deactivating.
+2. For a replacement, keep The Events Calendar active during migration.
+   Start with an unused archive slug, then follow the migration steps below.
 
 ## Google Calendar setup (works with both plugins)
 
@@ -33,8 +32,8 @@ Choose ONE:
    - one source per line;
    - optional category prefix: `Concerts :: https://.../basic.ics`
    - `webcal://` links are converted automatically.
-4. Use "Test source" to preview, "Run now" to import once, then Save (the
-   schedule starts on save).
+4. Preview the source, save the settings to start the schedule, then use
+   "Run now". The manual run reads saved sources only.
 
 ## Source types (Event Feed Calendar v1.1+)
 
@@ -68,10 +67,10 @@ html https://example.com/list {"item":".event","title":"h3 a","start":".start@da
   `selector@attr` suffix reads an attribute (e.g. `.start@datetime` for
   `<time datetime="...">`). All-day date-only values use exclusive ends.
 
-Dedup: scraped events are keyed by source + title + start, so a changed
-date creates a new event and drafts the old one. Events that leave a
-scraped page follow the same removal behavior as ICS sources (draft by
-default).
+Website events without stable IDs may be replaced when their title or
+date changes. Facebook events with an ID can follow a moved start time.
+Event Feed Calendar keeps previously imported events if a scrape is incomplete.
+See the withdrawal rules below.
 
 ## What the importer handles
 
@@ -84,8 +83,7 @@ default).
 - HTML event descriptions (X-ALT-DESC) with safe tags kept; venues,
   organizers, geo coordinates, event websites, categories.
 - Dedup: events are matched per calendar UID; unchanged events are not
-  rewritten. Deleted/cancelled events become drafts (configurable: draft /
-  trash / leave).
+  rewritten. The removal policy is configurable (draft / trash / leave).
 - Import window: 30 days back and 12 months ahead by default (settings).
 - Hard caps for pathological feeds (5,000 occurrences per series,
   100,000 expansion steps) with warnings in the log.
@@ -107,12 +105,133 @@ and add `define( 'DISABLE_WP_CRON', true );` in `wp-config.php` if you like.
 
 ## Event Feed Calendar specifics
 
+- Explicit cancellations apply the removal policy immediately. Missing
+  events that have already started stay in the archive. A future event
+  must be missing from two consecutive complete, nonempty imports within
+  the import window before the policy applies. Manual uploads, partial
+  results and empty feeds cannot confirm a withdrawal. A source can flag
+  incomplete data with `X-EFC-PARTIAL:TRUE` and supply a numeric
+  `X-EFC-SNAPSHOT` calendar property so repeated reads of the same
+  snapshot count only once. Without it, two complete imports count.
+
 - Custom post type `ef_event`, taxonomies: event categories, venues,
   organizers (venues/organizers carry address/email/geo as term meta).
 - Front end: month grid (`/events/`), day lists, upcoming list, single event
-  pages, category/venue/organizer archives.
+  pages, keyword and date search, category/venue/organizer archives.
+  Past events expand in place. Load more results without losing the
+  current list, or use ordinary page links without JavaScript. The legacy
+  shortcode still shows three recent events if there are no upcoming events.
+- Subscribe from the archive using Apple Calendar, Google Calendar, Outlook
+  or a copied HTTPS link. The full feed lives at the archive path plus
+  `calendar.ics` (plain permalinks use `/?efc_calendar_ics=1`). Keep the
+  archive slug stable after sharing the URL. The feed includes past and
+  upcoming public scheduled posts, including manually added events. Each
+  entry links back to WordPress for details. It never hands out import URLs.
+  Edits keep the same post-based UID. Withdrawn posts drop out of the next
+  snapshot. Refresh and removal times depend on the subscribing app.
+  The individual event download is a one-time copy.
+- Email alerts are off by default. In **Feeds & Import → Email alerts**,
+  enabling delivery adds a signup form to the archive. Visitors do not need
+  a WordPress account. They have 24 hours to open the confirmation link
+  and press the confirmation button. Each alert includes a link to the
+  WordPress event and an unsubscribe link. Both actions require JavaScript
+  and a button press, so previewing a link alone has no effect.
+- Under **Feeds & Import → Actions**, administrators can send a single
+  `[TEST]` email to their own WordPress account address, even with alerts off.
+  It uses the most recently published public event or the calendar link if
+  there are no events. It never signs anyone up or changes the delivery queue.
+  WordPress acceptance does not confirm inbox delivery.
+- **Events → Subscribers** is limited to administrators with `manage_options`.
+  Search confirmed addresses by email, review confirmation dates, or export
+  the entire confirmed list as CSV. Search terms are submitted by POST.
+  The export includes email and confirmation time with the site UTC offset.
+  It contains personal data. Keep it private.
+- **Invite a subscriber** sends the same time-limited opt-in email as public
+  signup. The recipient must confirm. The **Pending** tab shows expiration
+  times and lets you cancel a request, invalidating its link. Removing a
+  confirmed subscriber stops further alerts. Both actions require confirmation.
+  Existing subscriptions are preserved. Pending requests created only in an
+  external object cache before this update cannot be listed, but their links
+  remain valid until expiry.
+- **Notification history** records the event ID, latest attempt and acceptance
+  times, and counts of accepted and failed attempts across batches. The
+  recipient count is the number attempted so far. History starts with the
+  first event alert after installation, excludes tests and invitations, and
+  contains no email addresses. WordPress acceptance does not prove delivery.
+- In **Follow events**, choose calendar sync or email. Email defaults to
+  each newly published upcoming event. A subscriber can enter their address
+  again, select preferences and confirm by email to replace their choices.
+  Empty activity selection matches all events. Existing subscribers keep
+  their original frequency and scope. The Monday digest covers the next
+  seven days from 08:00 site time. Reminders and change notices are separate
+  opt-ins. Hourly processing aims for 22–24 hours before the start and skips
+  missed windows. The digest and reminders use the WordPress site clock.
+- Changes to an upcoming event's details and withdrawals are checked after a
+  90-second delay. A withdrawal means the post is no longer publicly listed.
+  A feed configured to leave missing events published cannot indicate their
+  cancellation. Repeat imports of unchanged events stay silent.
+  Each occurrence is independent. Finish bulk imports before enabling alerts.
+  WP-Cron processes up to 20 recipients per batch using individual
+  `wp_mail` calls. Timing depends on cron and the site's mail transport.
+  Failed deliveries are logged by event ID and are not retried automatically.
+- Turning alerts off closes signup and invalidates pending confirmations and
+  queued delivery. Confirmed addresses stay in non-autoloaded WordPress
+  options with the confirmation time until unsubscribe or plugin deletion.
+  Every event alert has a personal unsubscribe link. No login is required,
+  and unsubscribing works while delivery is off.
+- Public signup uses a hidden bot trap. Confirmation emails are limited to
+  one per address per 15 minutes for signup and separately per event for
+  attendance. The cap of three messages per address in a rolling 24 hours
+  is shared across signup, administrator invitations and RSVPs. The site also
+  limits requests by IP. The counters use expiring WordPress transients.
+  Clearing the transient cache can reset the limits. Purge cached calendar
+  pages after upgrading so the signup form includes the new field.
+- Use **Feeds & Import** to configure optional activity filters. For example,
+  `walks | Walking | hike, walk` matches titles containing either term, or a
+  category named Walking, Hike or Walk. The first field is a stable URL key.
+  Leave filters blank for an unfiltered calendar. Category badges can be hidden.
+- Add a **Regular activities** heading, schedule lines such as
+  `Wednesday | 18:00`, and details with links. This information appears in
+  the unfiltered list and optionally under one filter key. It never creates
+  events or calendar entries. A blank heading hides it. An optional diving
+  illustration can accompany the schedule.
+- With email enabled, visitors can RSVP to a future public event. The
+  confirmation link expires in 24 hours or when the event begins. Keep the
+  original email to withdraw. RSVPs are independent of alert subscriptions
+  and Facebook. Administrators see confirmed addresses in the event editor.
+  The hourly job removes them 30 days after the event ends or after deletion.
+  Disable attendance confirmations separately in settings if desired.
+- Set the meeting point as decimal latitude and longitude in the event editor
+  to override imported ICS GEO. The map covers upcoming locations on the
+  current list page. Opening it loads tiles from [OpenStreetMap](https://www.openstreetmap.org/copyright).
+  Single event pages have directions and sharing options. Messenger requires
+  a compatible app on mobile. Desktop users paste the copied link in Messenger.
+  Choose public images in the editor to display a gallery once an event ends.
+- For an upcoming event within nine days, WordPress requests the nearest
+  forecast from [MET Norway](https://api.met.no/weatherapi/locationforecast/2.0/documentation)
+  and, in the Norwegian region, daily high and low tide predictions from
+  [Kartverket](https://vannstand.kartverket.no/tideapi_no.html). Requests use
+  rounded public coordinates, the site URL and, for tides, the date. Results
+  are cached for an hour. Unavailable data is omitted. Times use the site
+  timezone. Administrators can turn these requests off under Feeds & Import.
+  Review your privacy notice before enabling services that handle visitor data.
+- Cards and event pages prefer the featured image. ICS IMAGE and image ATTACH
+  can supply covers. By default a remote cover loads in the visitor's browser.
+  To copy authorized images into the Media Library, configure their HTTPS
+  domains, including any redirect destinations. The plugin accepts JPEG,
+  PNG and WebP up to 5 MiB and 20 megapixels. Each request attempts up to
+  12 downloads. A missing image leaves the date visible in the list.
+- With local imports enabled, **Run now** also looks back one year in the ICS
+  source. It can enrich existing public events with a matching event URL and
+  start time, without creating older events or changing the removal window.
+- ICS extensions `X-EFC-CREATED-BY` and `X-EFC-SHARED-BY` supply distinct
+  public credits. Only supply names intended for publication. The event
+  editor's public credit overrides these values. A dash hides both.
+- Administrators see a warning after a failed import or when the most
+  recent run is older than two intervals (at least one hour).
 - Shortcodes: `[event_calendar month="2026-12" cat="slug"]`,
-  `[event_list limit="10" days="60" cat="slug"]`.
+  `[event_list limit="10" days="60" cat="slug"]`. A legacy `[eventlist]`
+  tag is supported when no other plugin has registered it.
 - Widget: "Upcoming Events (Event Feed Calendar)".
 - Manual events: Events → Add Event (meta box with dates/times/all-day/URL).
 - Admin columns sortable by start/end date; per-feed status table; log.
@@ -122,9 +241,18 @@ and add `define( 'DISABLE_WP_CRON', true );` in `wp-config.php` if you like.
 
 ### Migrating from The Events Calendar
 
-Events → Feeds & Import → "Copy events now". Copies events, venues,
-organizers and categories in batches of 50 (runs in the browser, resumable).
-Nothing in TEC is modified or deleted; deactivating TEC afterwards is safe.
+1. Back up WordPress. In Events → Feeds & Import choose "Copy events now".
+   Keep the browser open through the batches of 50. Verify the copied and
+   skipped counts against the originals. Ignored events are excluded.
+2. Preview an existing scheduled iCalendar source. Select it again under
+   Sources, choose the desired interval and save. Run twice to verify that
+   unchanged events stay unchanged. Check the next scheduled import.
+3. Verify the temporary archive, then set the archive and optional single
+   event slugs to the old paths. Deactivate The Events Calendar and check
+   the menu, old event links, list, month, day and downloads while signed out.
+4. To roll back, deactivate Event Feed Calendar and reactivate The Events
+   Calendar. Refresh permalinks if needed. The original records are preserved.
+   Changes made in the replacement do not sync back to the originals.
 
 Limitation: recurring series created with TEC's own recurrence editor
 migrate as single events on their first occurrence. If your recurring events
@@ -136,21 +264,34 @@ will then be expanded properly.
 Pure-PHP logic is CLI-tested in `tests/` (no WordPress needed):
 
 ```
-php tests/parser-test.php   # 116 checks: RFC 5545 parser, recurrence, tz, overrides
+php tests/parser-test.php   # 120 checks: RFC 5545 parser, recurrence, tz, overrides
 php tests/grid-test.php     # 31 checks: month grid bucketing math
 php tests/scraper-test.php  # 70 checks: CSS selectors, date parsing, JSON-LD, Facebook extraction
 ```
 
-All suites pass (PHP 8.2). The WordPress-facing layers (post writes, admin
-screens, templates, live network fetches against Facebook or event sites)
-follow documented WP/TEC conventions but were not executed against a live
-WordPress install or live Facebook in this environment - run "Test source"
-+ "Run now" on staging first.
+The integration suite writes synthetic posts, options and cron entries.
+Run it only on a disposable WordPress installation with both repository
+plugins active and The Events Calendar absent. It registers a test post
+type for the legacy records.
+
+```sh
+EFC_TEST_WP=/path/to/disposable/wordpress php tests/wordpress-test.php
+EFC_TEST_WP=/path/to/disposable/wordpress php tests/alerts-test.php
+EFC_TEST_WP=/path/to/disposable/wordpress php tests/hub-test.php
+```
+
+It checks event updates, interrupted imports, migration across batches,
+schedule recovery, translation, shortcodes and Oslo daylight saving time.
+Run the alerts and hub suites separately on fresh databases with administrator ID 1. It captures
+mail through `pre_wp_mail`, exercises signup, confirmation, publication,
+batching, unsubscribe, admin permissions, invitations, search, CSV export,
+removal and notification history. It removes test subscriptions at the end.
+Use the migration checks above to verify the real theme and feed separately.
 
 ## Uninstalling
 
 Deactivating keeps all data. Deleting the plugin removes only its own
-options (settings, feed registry, log); events, venues and categories stay
+options (settings, feed registry, log, subscriptions and notification history). Events, venues and categories stay
 in the database.
 
 ## Files
@@ -163,6 +304,8 @@ event-feed-importer/          # ICS auto-import into The Events Calendar
 event-feed-calendar/          # full standalone rewrite
   event-feed-calendar.php     # bootstrap, activation, cron, settings, source parsing
   includes/class-post-types.php
+  includes/class-alerts.php   # opt-in subscriptions and event mail queue
+  includes/class-subscribers.php # subscriber management, CSV and notification history
   includes/class-grid.php     # pure month-grid math (CLI tested)
   includes/class-ics-parser.php
   includes/class-importer.php # source dispatch (ics/fb/html) + ef_event writes
@@ -174,6 +317,7 @@ event-feed-calendar/          # full standalone rewrite
   includes/class-shortcodes.php
   includes/class-widget.php
   includes/class-admin.php    # settings, meta box, columns, TEC migrator
+  templates/subscribers.php
   templates/archive.php
   templates/single-event.php
   assets/calendar.css
@@ -183,6 +327,7 @@ tests/
   fixtures/custom-site.html    # CSS-selector fixture
   fixtures/facebook-event.html # embedded Facebook Event JSON fixture
   fixtures/facebook-listing.html
+  alerts-test.php
   parser-test.php
   grid-test.php
   scraper-test.php

@@ -118,7 +118,25 @@ final class EFI_ICS_Parser {
 		$collect_at  = 0;   // Depth of the collected component.
 		$depth       = 0;
 
-		$lines = self::unfold( (string) $ics );
+		$lines = self::unfold( trim( preg_replace( '/^\xEF\xBB\xBF/', '', (string) $ics ) ) );
+		// Only a complete calendar is authoritative for removing absent events.
+		$stack = array();
+		foreach ( $lines as $line ) {
+			if ( preg_match( '/^(BEGIN|END):(.+)$/i', $line, $match ) ) {
+				$component = strtoupper( trim( $match[2] ) );
+				if ( 'BEGIN' === strtoupper( $match[1] ) ) {
+					$stack[] = $component;
+				} elseif ( array_pop( $stack ) !== $component ) {
+					$result['error'] = 'Unbalanced iCalendar components.';
+					return $result;
+				}
+			}
+		}
+		if ( ! $lines || $stack || 0 !== strcasecmp( reset( $lines ), 'BEGIN:VCALENDAR' ) || 0 !== strcasecmp( end( $lines ), 'END:VCALENDAR' ) ) {
+			$result['error'] = 'Expected a complete iCalendar file.';
+			return $result;
+		}
+
 		foreach ( $lines as $line ) {
 			$prop = self::parse_line( $line );
 			if ( ! $prop ) {
@@ -180,6 +198,8 @@ final class EFI_ICS_Parser {
 			$event = self::structure_event( $props, $default_tz, $result['warnings'] );
 			if ( null !== $event ) {
 				$structured[] = $event;
+			} else {
+				$result['truncated'] = true;
 			}
 		}
 
@@ -253,9 +273,9 @@ final class EFI_ICS_Parser {
 				$cancelled = $cancelled_base || $o['cancelled'];
 				if ( null !== $o['ov'] ) {
 					// Replaced or moved instance: use the override's fields.
-					$occ = self::build_payload( $uid, $o['ov'], $o['ov']['start'], $o['ov']['end'], $o['key_ts'], false, $cancelled );
+					$occ = self::build_payload( $uid, $o['ov'], $o['ov']['start'], $o['ov']['end'], $o['key_ts'], empty( $base['rrule'] ) && empty( $overrides ), $cancelled );
 				} else {
-					$occ = self::build_payload( $uid, $base, $o['start'], $o['start']->add( $base_dur ), $o['key_ts'], false, $cancelled );
+					$occ = self::build_payload( $uid, $base, $o['start'], $o['start']->add( $base_dur ), $o['key_ts'], empty( $base['rrule'] ) && empty( $overrides ), $cancelled );
 				}
 				// Window filter runs on the occurrence key timestamp so the
 				// importer's "stale" detection stays symmetric with emission.

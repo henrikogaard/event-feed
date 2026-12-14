@@ -20,7 +20,7 @@ jobs:
         run: |
           find . -path ./.git -prune -o -name '*.php' -print0 | xargs -0 -n1 php -l
 
-      - name: ICS parser suite (116 checks)
+      - name: ICS parser suite (120 checks)
         run: php tests/parser-test.php
 
       - name: Month grid suite (31 checks)

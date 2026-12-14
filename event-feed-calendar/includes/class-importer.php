@@ -33,7 +33,7 @@ final class EFC_Importer {
 	 *
 	 * @return array[] Each entry: { url, category, summary }
 	 */
-	public static function run_feeds() {
+	public static function run_feeds( $manual = false ) {
 		$reports  = array();
 		$settings = EFC_Plugin::settings();
 		foreach ( EFC_Plugin::get_feeds() as $feed ) {
@@ -44,10 +44,10 @@ final class EFC_Importer {
 			);
 
 			$warnings = array();
-			$source = self::source_occurrences( $feed, $warnings );
+			$source = self::source_occurrences( $feed, $warnings, false, $manual );
 
 			if ( null !== $source['error'] ) {
-				self::log( 'Source failed (' . $feed['url'] . '): ' . $source['error'], 'error' );
+				self::log( 'Source failed (' . $feed['id'] . '): ' . $source['error'], 'error' );
 				$report['summary'] = array( 'ok' => 0, 'error' => $source['error'] );
 				self::save_feed_state( $feed['id'], array(), $report['summary'], true );
 				$reports[] = $report;
@@ -63,8 +63,12 @@ final class EFC_Importer {
 				$feed['id'],
 				$feed['category'],
 				$settings,
-				true
+				true,
+				$source['snapshot'] ?? ''
 			);
+			if ( $report['summary']['ok'] && ! empty( $source['history'] ) ) {
+				self::backfill_covers( $source['history'], $settings['image_hosts'] );
+			}
 			$reports[] = $report;
 		}
 		return $reports;
@@ -79,7 +83,7 @@ final class EFC_Importer {
 	 * @param bool     $preview  Preview mode caps Facebook sub-requests (8 instead of 40).
 	 * @return array { error, occurrences, calendar_name, truncated }
 	 */
-	public static function source_occurrences( array $feed, array &$warnings = array(), $preview = false ) {
+	public static function source_occurrences( array $feed, array &$warnings = array(), $preview = false, $manual = false ) {
 		$result = array(
 			'error'         => null,
 			'occurrences'   => array(),
@@ -112,18 +116,27 @@ final class EFC_Importer {
 			foreach ( EFC_Facebook::parse( $body, $opts, $warnings ) as $o ) {
 				$by_key[ $o['key'] ] = $o;
 			}
-			$ids = array_slice( EFC_Facebook::extract_event_ids( $body ), 0, $preview ? 8 : 40 );
+			$ids = EFC_Facebook::extract_event_ids( $body );
+			$limit = $preview ? 8 : 40;
+			$result['truncated'] = count( $ids ) > $limit;
+			$ids = array_slice( $ids, 0, $limit );
 			foreach ( $ids as $id ) {
 				usleep( 150000 );
 				$resp = self::fetch( 'https://www.facebook.com/events/' . $id . '/' );
 				if ( is_wp_error( $resp ) || 200 !== (int) wp_remote_retrieve_response_code( $resp ) ) {
+					$result['truncated'] = true;
 					continue;
 				}
-				foreach ( EFC_Facebook::parse( (string) wp_remote_retrieve_body( $resp ), $opts, $warnings ) as $o ) {
+				$children = EFC_Facebook::parse( (string) wp_remote_retrieve_body( $resp ), $opts, $warnings );
+				if ( ! $children ) {
+					$result['truncated'] = true;
+				}
+				foreach ( $children as $o ) {
 					$by_key[ $o['key'] ] = $o;
 				}
 			}
 			$result['occurrences'] = array_values( $by_key );
+			$result['truncated'] = $result['truncated'] || ! empty( $warnings );
 			if ( empty( $result['occurrences'] ) ) {
 				$result['error'] = self::facebook_dead_end( $body );
 			}
@@ -137,6 +150,7 @@ final class EFC_Importer {
 			}
 			$config = isset( $feed['config'] ) && is_array( $feed['config'] ) ? $feed['config'] : array();
 			$result['occurrences'] = EFC_Scraper::parse( $body, $feed['url'], $config, $opts, $warnings );
+			$result['truncated'] = ! empty( $warnings );
 			if ( empty( $result['occurrences'] ) ) {
 				$result['error'] = 'No events found. Pages with schema.org JSON-LD are supported automatically; for others add a JSON selector config to the source line.';
 			}
@@ -161,8 +175,17 @@ final class EFC_Importer {
 			$warnings[] = $w;
 		}
 		$result['occurrences']   = $parsed['occurrences'];
+		if ( $manual && $settings['image_hosts'] && ! $preview && ! $parsed['truncated'] ) {
+			$history = EFC_ICS_Parser::parse( $body, array(
+				'default_tz' => wp_timezone(),
+				'window_start' => $opts['now']->modify( '-1 year' ),
+				'window_end' => $opts['window_start']->modify( '-1 second' ),
+			) );
+			$result['history'] = $history['occurrences'];
+		}
 		$result['calendar_name'] = $parsed['calendar_name'];
-		$result['truncated']     = $parsed['truncated'];
+		$result['truncated'] = self::incomplete( $body, $parsed );
+		$result['snapshot'] = self::snapshot_id( $body );
 		return $result;
 	}
 
@@ -218,7 +241,17 @@ final class EFC_Importer {
 		foreach ( $parsed['warnings'] as $w ) {
 			self::log( $w, 'warning' );
 		}
-		return self::import_parsed( $parsed['occurrences'], $parsed['truncated'], $parsed['calendar_name'], $feed_id, $category, $settings, $sweep );
+		return self::import_parsed( $parsed['occurrences'], self::incomplete( $ics, $parsed ), $parsed['calendar_name'], $feed_id, $category, $settings, $sweep, self::snapshot_id( $ics ) );
+	}
+
+	private static function incomplete( $body, $parsed ) {
+		return $parsed['truncated'] || ! empty( $parsed['warnings'] )
+			|| preg_match( '/^X-EFC-PARTIAL:TRUE\s*$/mi', $body )
+			|| ! preg_match( '/^END:VCALENDAR\s*$/mi', $body );
+	}
+
+	private static function snapshot_id( $body ) {
+		return preg_match( '/^X-EFC-SNAPSHOT:(\d+)\s*$/mi', $body, $match ) ? $match[1] : '';
 	}
 
 	/**
@@ -231,9 +264,10 @@ final class EFC_Importer {
 	 * @param string $category
 	 * @param array  $settings
 	 * @param bool   $sweep
+	 * @param string $snapshot Optional source revision for repeated reads.
 	 * @return array Summary: ok, total, created, updated, skipped, removed, errors, error
 	 */
-	public static function import_parsed( array $occurrences, $truncated, $calendar_name, $feed_id, $category, array $settings, $sweep = true ) {
+	public static function import_parsed( array $occurrences, $truncated, $calendar_name, $feed_id, $category, array $settings, $sweep = true, $snapshot = '' ) {
 		$summary = array(
 			'ok'       => 1,
 			'total'    => 0,
@@ -286,13 +320,25 @@ final class EFC_Importer {
 			}
 		}
 		$summary['total'] = $total;
+		if ( $summary['errors'] ) {
+			$summary['ok'] = 0;
+			$summary['error'] = 'Some events could not be saved. No missing events were removed.';
+			$sweep = false;
+		}
 
-		// Sweep: registry keys inside the emission window that were not
-		// seen in this run correspond to events that left the source.
+		// Missing items are weaker evidence than explicit STATUS:CANCELLED.
+		// Empty, partial, failed and manual runs never advance a withdrawal.
+		$pending = array();
+		$previous = $state[ $feed_id ]['missing'] ?? array();
+		$hold = $truncated || ! $total;
+		if ( $sweep && $hold && $registry ) {
+			self::log( 'Empty or incomplete feed. Missing events kept.', 'warning' );
+		}
 		$win_s = $window_start->getTimestamp();
 		$win_e = $window_end->getTimestamp();
+		$active_ids = array_flip( $seen );
 		foreach ( $registry as $key => $post_id ) {
-			if ( isset( $seen[ $key ] ) ) {
+			if ( isset( $seen[ $key ] ) || isset( $active_ids[ $post_id ] ) ) {
 				continue;
 			}
 			if ( ! $sweep ) {
@@ -309,18 +355,23 @@ final class EFC_Importer {
 			if ( $key_ts < $win_s || $key_ts > $win_e ) {
 				continue;
 			}
-			if ( $truncated ) {
-				// Expansion hit the occurrence cap; assume nothing left the feed.
-				$seen[ $key ] = $post_id;
+			$seen[ $key ] = $post_id;
+			if ( $hold || (int) get_post_meta( $post_id, '_ef_start_ts', true ) <= $now->getTimestamp() ) {
+				continue;
+			}
+			if ( ! isset( $previous[ $key ] ) || ( '' !== $snapshot && $previous[ $key ] === $snapshot ) ) {
+				$pending[ $key ] = $snapshot;
 				continue;
 			}
 			if ( self::remove_post( $post_id, $settings['removal'] ) ) {
+				unset( $seen[ $key ] );
 				$summary['removed']++;
 			}
 		}
 
 		$state[ $feed_id ] = array(
 			'posts' => $seen,
+			'missing' => $pending,
 			'last'  => array(
 				't'       => time(),
 				'ok'      => $summary['ok'],
@@ -335,7 +386,7 @@ final class EFC_Importer {
 		);
 		update_option( self::OPT_STATE, $state );
 
-		if ( $summary['ok'] && $total > 0 ) {
+		if ( $summary['ok'] && ( $total || $registry ) ) {
 			self::log(
 				sprintf(
 					'Source %1$s: %2$d events in feed - %3$d created, %4$d updated, %5$d unchanged, %6$d removed.',
@@ -370,6 +421,7 @@ final class EFC_Importer {
 			if ( isset( $registry[ $occ['key'] ] ) ) {
 				$post_id = (int) $registry[ $occ['key'] ];
 				if ( self::remove_post( $post_id, $settings['removal'] ) ) {
+					unset( $registry[ $occ['key'] ] );
 					self::log( 'Removed cancelled event "' . $occ['summary'] . '".', 'info' );
 					return 'removed';
 				}
@@ -390,14 +442,15 @@ final class EFC_Importer {
 		if ( ! $existing ) {
 			$existing = self::find_by_key( $feed_id . '|' . $occ['key'] );
 		}
-		if ( ! $existing ) {
-			$existing = self::find_series_single( $occ['series'] );
+		if ( ! $existing && ! empty( $occ['standalone'] ) ) {
+			$existing = self::find_series_single( $occ['series'], $feed_id );
 		}
 
 		$hash = self::occurrence_hash( $occ, $category );
 		if ( $existing ) {
 			$seen[ $occ['key'] ] = $existing;
-			if ( get_post_meta( $existing, '_ef_hash', true ) === $hash ) {
+			if ( get_post_meta( $existing, '_ef_hash', true ) === $hash && ! get_post_meta( $existing, '_ef_removed_status', true ) ) {
+				self::cache_cover( $existing, $occ['image'] ?? '', $settings['image_hosts'] );
 				return 'skipped';
 			}
 			$post_id = self::write_post( $existing, $occ, $feed_id, $category, $settings, $hash );
@@ -433,6 +486,10 @@ final class EFC_Importer {
 		if ( $post_id ) {
 			$args['ID'] = $post_id;
 			unset( $args['post_status'] );
+			$previous = get_post_meta( $post_id, '_ef_removed_status', true );
+			if ( $previous && 'draft' === get_post_status( $post_id ) ) {
+				$args['post_status'] = $previous;
+			}
 		} else {
 			$author = get_current_user_id();
 			if ( ! $author ) {
@@ -442,16 +499,19 @@ final class EFC_Importer {
 			$args['post_author'] = $author;
 		}
 
-		$post_id = wp_insert_post( wp_slash( $args ), true );
+		$post_id = $post_id ? wp_update_post( wp_slash( $args ), true ) : wp_insert_post( wp_slash( $args ), true );
 		if ( is_wp_error( $post_id ) || ! $post_id ) {
 			self::log( 'Could not save event "' . $occ['summary'] . '": ' . ( is_wp_error( $post_id ) ? $post_id->get_error_message() : 'unknown error' ), 'error' );
 			return 0;
 		}
 		$post_id = (int) $post_id;
+		delete_post_meta( $post_id, '_ef_removed_status' );
+		update_post_meta( $post_id, '_ef_import_point', empty( $occ['geo'] ) ? '' : implode( ',', $occ['geo'] ) );
 
 		foreach ( self::event_meta( $occ ) as $k => $v ) {
 			update_post_meta( $post_id, $k, $v );
 		}
+		self::cache_cover( $post_id, $occ['image'] ?? '', $settings['image_hosts'] );
 		update_post_meta( $post_id, '_ef_key', $feed_id . '|' . $occ['key'] );
 		update_post_meta( $post_id, '_ef_series', $occ['series'] );
 		update_post_meta( $post_id, '_ef_feed', $feed_id );
@@ -518,6 +578,9 @@ final class EFC_Importer {
 			$meta['_ef_start_local'] = $start_local;
 			$meta['_ef_end_local']   = $end_local;
 		}
+		$meta['_ef_created_by'] = sanitize_text_field( $occ['created_by'] ?? '' );
+		$meta['_ef_shared_by'] = sanitize_text_field( $occ['shared_by'] ?? '' );
+		$meta['_ef_image'] = esc_url_raw( $occ['image'] ?? '', array( 'https' ) );
 		$meta['_ef_url'] = esc_url_raw( $occ['url'] );
 		return $meta;
 	}
@@ -567,8 +630,116 @@ final class EFC_Importer {
 			$occ['location'],
 			$occ['url'],
 			$occ['organizer'] ? $occ['organizer']['email'] . '~' . $occ['organizer']['name'] : '',
-			(string) $category,
+			(string) $category . ( empty( $occ['geo'] ) ? '' : '|geo:' . implode( ',', $occ['geo'] ) )
+				. ( empty( $occ['image'] ) ? '' : '|' . $occ['image'] )
+				. ( empty( $occ['created_by'] ) && empty( $occ['shared_by'] ) ? '' : wp_json_encode( array( $occ['created_by'] ?? '', $occ['shared_by'] ?? '' ) ) ),
 		) ) );
+	}
+
+	// Only enrich an existing, unambiguous public post. Never widen the import or removal window.
+	public static function backfill_covers( $history, $hosts ) {
+		foreach ( $history as $occ ) {
+			if ( $occ['cancelled'] || ! $occ['url'] || ! self::allowed_cover( $occ['image'] ?? '', $hosts ) ) {
+				continue;
+			}
+			$ids = get_posts( array(
+				'post_type' => EFC_Post_Types::PTYPE, 'post_status' => 'publish', 'has_password' => false,
+				'fields' => 'ids', 'numberposts' => 2,
+				'meta_query' => array(
+					array( 'key' => '_ef_url', 'value' => array_unique( array( untrailingslashit( $occ['url'] ), trailingslashit( $occ['url'] ) ) ), 'compare' => 'IN' ),
+					array( 'key' => '_ef_start_ts', 'value' => $occ['start']->getTimestamp() ),
+				),
+			) );
+			if ( 1 !== count( $ids ) ) {
+				continue;
+			}
+			self::cache_cover( $ids[0], $occ['image'], $hosts );
+			foreach ( array( 'created_by', 'shared_by' ) as $key ) {
+				if ( ! empty( $occ[ $key ] ) ) {
+					add_post_meta( $ids[0], '_ef_' . $key, sanitize_text_field( $occ[ $key ] ), true );
+				}
+			}
+		}
+	}
+
+	public static function allowed_cover( $url, $hosts ) {
+		$parts = wp_parse_url( $url );
+		if ( empty( $parts['host'] ) || 'https' !== ( $parts['scheme'] ?? '' ) || isset( $parts['user'] ) || isset( $parts['port'] ) ) {
+			return false;
+		}
+		$host = strtolower( $parts['host'] );
+		foreach ( array_filter( array_map( 'trim', explode( ',', strtolower( $hosts ) ) ) ) as $domain ) {
+			if ( $host === $domain || substr( $host, -strlen( $domain ) - 1 ) === '.' . $domain ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static function cache_cover( $id, $url, $hosts ) {
+		static $remaining = 12;
+		if ( ! $hosts || ! $url || ! self::allowed_cover( $url, $hosts ) || has_post_thumbnail( $id )
+			|| 'publish' !== get_post_status( $id ) || '' !== get_post_field( 'post_password', $id, 'raw' ) ) {
+			return;
+		}
+		$source = hash( 'sha256', $url );
+		$previous = (int) get_post_meta( $id, '_ef_cover_id', true );
+		if ( $previous && get_post_meta( $id, '_ef_cover_source', true ) === $source && wp_attachment_is_image( $previous ) ) {
+			return;
+		}
+		if ( $remaining <= 0 ) {
+			return;
+		}
+		$remaining--;
+		// Follow only redirects to other explicitly approved image hosts.
+		for ( $hop = 0; $hop < 4; $hop++ ) {
+			$response = wp_safe_remote_get( $url, array( 'timeout' => 8, 'redirection' => 0, 'limit_response_size' => 5242881 ) );
+			$status = wp_remote_retrieve_response_code( $response );
+			if ( 200 === $status ) {
+				break;
+			}
+			$url = wp_remote_retrieve_header( $response, 'location' );
+			if ( $status < 300 || $status >= 400 || ! is_string( $url ) || ! self::allowed_cover( $url, $hosts ) ) {
+				return;
+			}
+		}
+		$bytes = wp_remote_retrieve_body( $response );
+		if ( 200 !== $status || ! $bytes || strlen( $bytes ) > 5242880 ) {
+			return;
+		}
+		$info = @getimagesizefromstring( $bytes );
+		$extensions = array( 'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp' );
+		if ( ! $info || ! isset( $extensions[ $info['mime'] ] ) || $info[0] * $info[1] > 20000000 ) {
+			return;
+		}
+		$digest = hash( 'sha256', $bytes );
+		if ( $previous && wp_attachment_is_image( $previous ) && get_post_meta( $id, '_ef_cover_digest', true ) === $digest ) {
+			update_post_meta( $id, '_ef_cover_source', $source );
+			return;
+		}
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		require_once ABSPATH . 'wp-admin/includes/media.php';
+		require_once ABSPATH . 'wp-admin/includes/image.php';
+		$name = 'event-' . $id . '.' . $extensions[ $info['mime'] ];
+		$tmp = wp_tempnam( $name );
+		if ( ! $tmp ) {
+			return;
+		}
+		try {
+			if ( file_put_contents( $tmp, $bytes ) !== strlen( $bytes ) ) {
+				return;
+			}
+			$attachment = media_handle_sideload( array( 'name' => $name, 'tmp_name' => $tmp ), $id );
+			if ( ! is_wp_error( $attachment ) ) {
+				update_post_meta( $id, '_ef_cover_id', $attachment );
+				update_post_meta( $id, '_ef_cover_digest', $digest );
+				update_post_meta( $id, '_ef_cover_source', $source );
+			}
+		} finally {
+			if ( file_exists( $tmp ) ) {
+				wp_delete_file( $tmp );
+			}
+		}
 	}
 
 	/**
@@ -595,13 +766,12 @@ final class EFC_Importer {
 
 	/**
 	 * Series-level fallback: when exactly one post exists for a UID, the
-	 * occurrence belongs to it (handles moved single events and feed URL
-	 * changes). Multiple posts mean a recurring series - no adoption.
+	 * occurrence belongs to it (handles moved single events in this feed). Multiple posts mean a recurring series - no adoption.
 	 *
 	 * @param string $series
 	 * @return int
 	 */
-	private static function find_series_single( $series ) {
+	private static function find_series_single( $series, $feed_id ) {
 		if ( array_key_exists( $series, self::$series_cache ) ) {
 			return self::$series_cache[ $series ];
 		}
@@ -618,6 +788,9 @@ final class EFC_Importer {
 			'suppress_filters'       => true,
 		) );
 		$found = ( 1 === count( $posts ) ) ? (int) $posts[0] : 0;
+		if ( $found && get_post_meta( $found, '_ef_feed', true ) !== $feed_id ) {
+			$found = 0;
+		}
 		self::$series_cache[ $series ] = $found;
 		return $found;
 	}
@@ -663,9 +836,12 @@ final class EFC_Importer {
 		if ( ! $post || EFC_Post_Types::PTYPE !== $post->post_type || 'trash' === $post->post_status ) {
 			return false;
 		}
-		if ( 'draft' === $mode ) {
+		if ( 'draft' === $mode && 'draft' !== $post->post_status ) {
 			$result = wp_update_post( array( 'ID' => $post_id, 'post_status' => 'draft' ), true );
-			return ! is_wp_error( $result );
+			if ( ! is_wp_error( $result ) && $result ) {
+				update_post_meta( $post_id, '_ef_removed_status', $post->post_status );
+				return true;
+			}
 		}
 		if ( 'trash' === $mode ) {
 			return (bool) wp_trash_post( $post_id );
@@ -691,6 +867,7 @@ final class EFC_Importer {
 			// transient fetch failure; only refresh the run stamp.
 			$posts = $state[ $feed_id ]['posts'];
 		}
+		$last['t'] = time();
 		$state[ $feed_id ] = array( 'posts' => $posts, 'last' => $last );
 		update_option( self::OPT_STATE, $state );
 	}

@@ -8,6 +8,7 @@
  * License: GPL-2.0-or-later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: event-feed-calendar
+ * Domain Path: /languages
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -30,6 +31,10 @@ require_once EFC_PATH . 'includes/class-calendar.php';
 require_once EFC_PATH . 'includes/class-shortcodes.php';
 require_once EFC_PATH . 'includes/class-widget.php';
 require_once EFC_PATH . 'includes/class-admin.php';
+require_once EFC_PATH . 'includes/class-alerts.php';
+require_once EFC_PATH . 'includes/class-bulletins.php';
+require_once EFC_PATH . 'includes/class-hub.php';
+require_once EFC_PATH . 'includes/class-subscribers.php';
 
 final class EFC_Plugin {
 
@@ -39,9 +44,13 @@ final class EFC_Plugin {
 	const LOCK         = 'efc_import_lock';
 
 	public static function init() {
+		add_action( 'init', array( __CLASS__, 'load_translations' ), 1 );
 		EFC_Post_Types::init();
 		EFC_Calendar::init();
 		EFC_Shortcodes::init();
+		EFC_Alerts::init();
+		EFC_Bulletins::init();
+		EFC_Subscribers::init();
 
 		if ( is_admin() ) {
 			EFC_Admin::init();
@@ -51,6 +60,11 @@ final class EFC_Plugin {
 
 		add_filter( 'cron_schedules', array( __CLASS__, 'cron_schedules' ) );
 		add_action( self::CRON, array( __CLASS__, 'cron_run' ) );
+		add_action( 'wp_loaded', array( __CLASS__, 'ensure_schedule' ) );
+	}
+
+	public static function load_translations() {
+		load_plugin_textdomain( 'event-feed-calendar', false, dirname( plugin_basename( __FILE__ ) ) . '/languages' );
 	}
 
 	public static function register_widget() {
@@ -72,7 +86,19 @@ final class EFC_Plugin {
 			'week_start'       => 1,
 			'archive_view'     => 'grid',
 			'list_per_page'    => 25,
+			'email_alerts'     => '',
+			'filters'          => '',
+			'notice_art'       => '',
+			'disable_rsvp'     => false,
+			'disable_conditions' => false,
+			'notice_title'     => '',
+			'notice_times'     => '',
+			'notice_text'      => '',
+			'notice_filter'    => '',
+			'hide_categories'  => false,
+			'image_hosts'      => '',
 			'events_slug'      => 'events',
+			'single_slug'      => '',
 		);
 	}
 
@@ -162,6 +188,23 @@ final class EFC_Plugin {
 		return $feeds;
 	}
 
+	// One row per filter. Only literal keywords are accepted.
+	public static function filters() {
+		$filters = array();
+		foreach ( explode( "\n", self::settings()['filters'] ) as $line ) {
+			$fields = array_map( 'trim', explode( '|', $line, 3 ) );
+			if ( count( $fields ) !== 3 || ! $fields[1] ) {
+				continue;
+			}
+			$key = sanitize_key( $fields[0] );
+			$words = array_filter( array_map( 'trim', explode( ',', $fields[2] ) ) );
+			if ( $key && $words ) {
+				$filters[ $key ] = array( 'label' => $fields[1], 'words' => $words );
+			}
+		}
+		return $filters;
+	}
+
 	public static function activate() {
 		add_option( self::OPT_SETTINGS, self::defaults(), '', 'no' );
 		add_option( EFC_Importer::OPT_STATE, array(), '', 'no' );
@@ -174,12 +217,18 @@ final class EFC_Plugin {
 	}
 
 	public static function deactivate() {
+		wp_unschedule_hook( EFC_Alerts::HOOK );
+		foreach ( array( 'efc_hourly', 'efc_monday', 'efc_send_batch', 'efc_check_change' ) as $hook ) {
+			wp_unschedule_hook( $hook );
+		}
 		wp_clear_scheduled_hook( self::CRON );
 		delete_transient( self::LOCK );
-		flush_rewrite_rules();
+		delete_option( 'rewrite_rules' );
 	}
 
 	public static function uninstall() {
+		self::deactivate();
+		EFC_Alerts::uninstall();
 		delete_option( self::OPT_SETTINGS );
 		delete_option( EFC_Importer::OPT_STATE );
 		delete_option( EFC_Importer::OPT_LOG );
@@ -205,7 +254,12 @@ final class EFC_Plugin {
 
 	public static function reschedule() {
 		wp_clear_scheduled_hook( self::CRON );
-		if ( self::get_feeds() ) {
+		self::ensure_schedule();
+	}
+
+	// Recover a missing cron entry without resetting an existing run's due time.
+	public static function ensure_schedule() {
+		if ( ! wp_next_scheduled( self::CRON ) && self::get_feeds() ) {
 			wp_schedule_event( time() + 120, self::CRON_SCHED, self::CRON );
 		}
 	}
@@ -227,9 +281,7 @@ final class EFC_Plugin {
 			EFC_Importer::log( 'Import crashed: ' . $e->getMessage(), 'error' );
 		}
 		delete_transient( self::LOCK );
-		if ( ! wp_next_scheduled( self::CRON ) ) {
-			self::reschedule();
-		}
+		self::ensure_schedule();
 	}
 }
 
