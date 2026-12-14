@@ -95,6 +95,7 @@ final class EFC_Admin {
 			'horizon_months'   => max( 1, min( 36, (int) ( isset( $in['efc_horizon'] ) ? $in['efc_horizon'] : 12 ) ) ),
 			'category_default' => sanitize_text_field( wp_unslash( isset( $in['efc_category_default'] ) ? $in['efc_category_default'] : '' ) ),
 			'week_start'       => isset( $in['efc_week_start'] ) && '0' === $in['efc_week_start'] ? 0 : 1,
+			'email_alerts'     => empty( $in['efc_email_alerts'] ) ? '' : ( $old['email_alerts'] ?: wp_generate_uuid4() ),
 			'filters'          => sanitize_textarea_field( wp_unslash( $in['efc_filters'] ?? '' ) ),
 			'notice_title'     => sanitize_text_field( wp_unslash( $in['efc_notice_title'] ?? '' ) ),
 			'notice_times'     => sanitize_textarea_field( wp_unslash( $in['efc_notice_times'] ?? '' ) ),
@@ -862,6 +863,14 @@ final class EFC_Admin {
 								<option value="1" <?php selected( (int) $settings['week_start'], 1 ); ?>><?php esc_html_e( 'Monday', 'event-feed-calendar' ); ?></option>
 								<option value="0" <?php selected( (int) $settings['week_start'], 0 ); ?>><?php esc_html_e( 'Sunday', 'event-feed-calendar' ); ?></option>
 							</select>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><?php esc_html_e( 'Email alerts', 'event-feed-calendar' ); ?></th>
+						<td>
+							<label><input type="checkbox" id="efc_email_alerts" name="efc_email_alerts" value="1" <?php checked( (bool) $settings['email_alerts'] ); ?>>
+								<?php esc_html_e( 'Enable public signup and email delivery for new events', 'event-feed-calendar' ); ?></label>
+							<p class="description"><?php esc_html_e( 'Only confirmed subscribers receive alerts. Turning this off stops signups and delivery. Existing subscriptions are retained.', 'event-feed-calendar' ); ?></p>
 						</td>
 					</tr>
 					<tr>

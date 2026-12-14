@@ -68,6 +68,7 @@ get_header();
 		<h1><?php echo is_tax() ? esc_html( single_term_title( '', false ) ) : esc_html__( 'Events', 'event-feed-calendar' ); ?></h1>
 		<?php require EFC_PATH . 'templates/subscribe.php'; ?>
 	</div>
+	<?php require EFC_PATH . 'templates/alerts.php'; ?>
 	<form class="efc-search" action="<?php echo esc_url( EFC_Calendar::archive_url() ); ?>" method="get">
 		<input type="hidden" name="efview" value="list" />
 		<input type="search" name="efq" aria-label="<?php esc_attr_e( 'Search events', 'event-feed-calendar' ); ?>" placeholder="<?php esc_attr_e( 'Search events', 'event-feed-calendar' ); ?>" value="<?php echo esc_attr( $efc_search ); ?>" />

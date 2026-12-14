@@ -121,6 +121,22 @@ and add `define( 'DISABLE_WP_CRON', true );` in `wp-config.php` if you like.
   Edits keep the same post-based UID. Withdrawn posts drop out of the next
   snapshot. Refresh and removal times depend on the subscribing app.
   The individual event download is a one-time copy.
+- Email alerts are off by default. In **Feeds & Import → Email alerts**,
+  enabling delivery adds a signup form to the archive. Visitors do not need
+  a WordPress account. They have 24 hours to open the confirmation link
+  and press the confirmation button. Each alert includes a link to the
+  WordPress event and an unsubscribe link. Both actions require JavaScript
+  and a button press, so previewing a link alone has no effect.
+- Alerts cover newly published upcoming events across the calendar. Each
+  occurrence is a separate event. Edits, repeat imports, past events and
+  legacy migration do not send alerts. Finish bulk imports before enabling
+  alerts. WP-Cron processes up to 20 recipients per batch using individual
+  `wp_mail` calls. Timing depends on cron and the site's mail transport.
+  Failed deliveries are logged by event ID and are not retried automatically.
+- Turning alerts off closes signup and invalidates pending confirmations and
+  queued delivery. Confirmed addresses stay in non-autoloaded WordPress
+  options with the confirmation time until unsubscribe or plugin deletion.
+  Unsubscribe works while delivery is off. Signup requests are rate limited.
 - Use **Feeds & Import** to configure optional activity filters. For example,
   `walks | Walking | hike, walk` matches titles containing either term, or a
   category named Walking, Hike or Walk. The first field is a stable URL key.
@@ -190,16 +206,20 @@ type for the legacy records.
 
 ```sh
 EFC_TEST_WP=/path/to/disposable/wordpress php tests/wordpress-test.php
+EFC_TEST_WP=/path/to/disposable/wordpress php tests/alerts-test.php
 ```
 
 It checks event updates, interrupted imports, migration across batches,
 schedule recovery, translation, shortcodes and Oslo daylight saving time.
+Run the alerts suite on a fresh database with administrator ID 1. It captures
+mail through `pre_wp_mail`, exercises signup, confirmation, publication,
+batching and unsubscribe, and removes test subscriptions at the end.
 Use the migration checks above to verify the real theme and feed separately.
 
 ## Uninstalling
 
 Deactivating keeps all data. Deleting the plugin removes only its own
-options (settings, feed registry, log); events, venues and categories stay
+options (settings, feed registry, log and subscriptions). Events, venues and categories stay
 in the database.
 
 ## Files
@@ -212,6 +232,7 @@ event-feed-importer/          # ICS auto-import into The Events Calendar
 event-feed-calendar/          # full standalone rewrite
   event-feed-calendar.php     # bootstrap, activation, cron, settings, source parsing
   includes/class-post-types.php
+  includes/class-alerts.php   # opt-in subscriptions and event mail queue
   includes/class-grid.php     # pure month-grid math (CLI tested)
   includes/class-ics-parser.php
   includes/class-importer.php # source dispatch (ics/fb/html) + ef_event writes
@@ -232,6 +253,7 @@ tests/
   fixtures/custom-site.html    # CSS-selector fixture
   fixtures/facebook-event.html # embedded Facebook Event JSON fixture
   fixtures/facebook-listing.html
+  alerts-test.php
   parser-test.php
   grid-test.php
   scraper-test.php

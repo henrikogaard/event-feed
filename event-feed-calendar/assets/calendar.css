@@ -492,3 +492,11 @@ section.efc-list { padding: 0; margin: 0; }
 
 .efc-credit { color: #485e70; font-size: .9em; margin-top: .35em; }
 .efc-single-cover { width: 100%; max-height: 440px; object-fit: contain; border-radius: 12px; margin-bottom: 1em; }
+
+.efc-alert-signup, .efc-alert-result, .efc-alert-manage { margin: 0 0 20px; }
+.efc-alert-signup summary { cursor: pointer; color: #1458ac; font-weight: 600; }
+.efc-alert-form, .efc-alert-result { background: #eef6fc; border-radius: 12px; padding: 18px; }
+.efc-alert-form { margin-top: 12px; }
+.efc-alert-form p { font-size: .93em; margin: 0; }
+.efc-alert-manage[hidden] { display: none; }
+.efc-alert-form button { text-transform: none; letter-spacing: normal; }

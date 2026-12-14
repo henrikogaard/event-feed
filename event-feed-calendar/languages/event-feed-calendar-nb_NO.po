@@ -152,3 +152,54 @@ msgstr "Faste aktiviteter"
 
 msgid "Public credit"
 msgstr "Offentlig kreditering"
+
+msgid "Email alerts"
+msgstr "E-postvarsler"
+
+msgid "Enable public signup and email delivery for new events"
+msgstr "Åpne for påmelding og send e-post om nye aktiviteter"
+
+msgid "Only confirmed subscribers receive alerts. Turning this off stops signups and delivery. Existing subscriptions are retained."
+msgstr "Bare bekreftede abonnenter mottar varsler. Når valget er slått av, stopper påmelding og utsending. Eksisterende abonnementer beholdes."
+
+msgid "Email me about new events"
+msgstr "Få e-post om nye aktiviteter"
+
+msgid "Email address"
+msgstr "E-postadresse"
+
+msgid "Send confirmation"
+msgstr "Send bekreftelse"
+
+msgid "Confirm your address by email. Get one message per new event and unsubscribe whenever you like."
+msgstr "Bekreft e-postadressen din for å få ett varsel per ny aktivitet. Du kan melde deg av når som helst."
+
+msgid "Confirm email alerts"
+msgstr "Bekreft e-postvarsler"
+
+msgid "Unsubscribe"
+msgstr "Meld meg av"
+
+msgid "Confirm event alerts for %s"
+msgstr "Bekreft varsler om nye aktiviteter hos %s"
+
+msgid "Confirm within 24 hours to receive email about new events. If you did not ask for this, ignore this message."
+msgstr "Bekreft innen 24 timer for å få e-post om nye aktiviteter. Hvis du ikke ba om dette, kan du se bort fra meldingen."
+
+msgid "New event at %1$s — %2$s"
+msgstr "Ny aktivitet hos %1$s – %2$s"
+
+msgid "Check your inbox for a confirmation link. Already subscribed? No action needed."
+msgstr "Se etter en bekreftelseslenke i innboksen. Abonnerer du allerede, trenger du ikke gjøre noe."
+
+msgid "You will now get email about new events."
+msgstr "Du får nå e-post om nye aktiviteter."
+
+msgid "You have unsubscribed from event alerts."
+msgstr "Du er nå avmeldt e-postvarsler."
+
+msgid "Invalid or expired request. Please try again."
+msgstr "Ugyldig eller utløpt forespørsel. Prøv igjen."
+
+msgid "Could not send confirmation. Please try again later."
+msgstr "Kunne ikke sende bekreftelse. Prøv igjen senere."
