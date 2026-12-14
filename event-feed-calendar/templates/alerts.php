@@ -23,6 +23,10 @@ $efc_messages = array(
 				<input type="hidden" name="action" value="efc_alerts">
 				<input type="hidden" name="efc_mode" value="signup">
 				<?php wp_nonce_field( 'efc_signup', '_efc_signup', false ); ?>
+				<label hidden aria-hidden="true" style="display:none">
+					<?php esc_html_e( 'Leave this field empty', 'event-feed-calendar' ); ?>
+					<input type="text" name="efc_website" value="" tabindex="-1" autocomplete="off">
+				</label>
 				<p id="efc-email-help"><?php esc_html_e( 'Confirm your address by email. Get one message per new event and unsubscribe whenever you like.', 'event-feed-calendar' ); ?></p>
 				<div class="efc-copy">
 					<input type="email" required name="efc_email" aria-label="<?php esc_attr_e( 'Email address', 'event-feed-calendar' ); ?>" aria-describedby="efc-email-help" placeholder="<?php esc_attr_e( 'Email address', 'event-feed-calendar' ); ?>" autocomplete="email">

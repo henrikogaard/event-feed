@@ -158,7 +158,14 @@ and add `define( 'DISABLE_WP_CRON', true );` in `wp-config.php` if you like.
 - Turning alerts off closes signup and invalidates pending confirmations and
   queued delivery. Confirmed addresses stay in non-autoloaded WordPress
   options with the confirmation time until unsubscribe or plugin deletion.
-  Unsubscribe works while delivery is off. Signup requests are rate limited.
+  Every event alert has a personal unsubscribe link. No login is required,
+  and unsubscribing works while delivery is off.
+- Public signup uses a hidden bot trap. Confirmation emails are limited to
+  one per address per 15 minutes and three per address in a rolling 24 hours,
+  shared across public signup and administrator invitations. The site also
+  limits requests by IP. The counters use expiring WordPress transients.
+  Clearing the transient cache can reset the limits. Purge cached calendar
+  pages after upgrading so the signup form includes the new field.
 - Use **Feeds & Import** to configure optional activity filters. For example,
   `walks | Walking | hike, walk` matches titles containing either term, or a
   category named Walking, Hike or Walk. The first field is a stable URL key.

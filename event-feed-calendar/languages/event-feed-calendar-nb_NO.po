@@ -335,3 +335,6 @@ msgstr "Side %1$d av %2$d"
 
 msgid "Next"
 msgstr "Neste"
+
+msgid "Leave this field empty"
+msgstr "La dette feltet stå tomt"

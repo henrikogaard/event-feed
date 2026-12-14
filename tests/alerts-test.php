@@ -24,8 +24,17 @@ function mail_token( $mail, $action ) {
 	preg_match( '/#efc-' . $action . '=([a-f0-9.]+)/', $mail['message'], $m );
 	return $m[1] ?? '';
 }
-function test_post( $mode, $value, $nonce = true, $method = 'POST' ) {
-	$_POST = array( 'efc_mode' => $mode, 'efc_email' => $value, 'efc_code' => $value, '_efc_signup' => $nonce ? wp_create_nonce( 'efc_signup' ) : '' );
+function test_post( $mode, $value, $nonce = true, $method = 'POST', $website = '' ) {
+	$_POST = array(
+		'efc_mode'    => $mode,
+		'efc_website' => $website,
+		'efc_email'   => $value,
+		'efc_code'    => $value,
+		'_efc_signup' => $nonce ? wp_create_nonce( 'efc_signup' ) : '',
+	);
+	if ( null === $website ) {
+		unset( $_POST['efc_website'] );
+	}
 	$_REQUEST = $_POST;
 	$_SERVER['REQUEST_METHOD'] = $method;
 	try {
@@ -119,6 +128,39 @@ $generation = set_alerts( true );
 check_alert( $generation && $generation === set_alerts( true ), 'admin setting persists through unrelated saves' );
 wp_set_current_user( 0 );
 $settings = EFC_Plugin::settings();
+// Honeypot submissions return the same response as a normal request, without sending.
+$blocked = test_post( 'signup', 'trap@example.test', true, 'POST', 'https://example.test' );
+check_alert( ! $messages && false !== strpos( $blocked, 'efc_alert=requested' ), 'filled bot trap suppresses confirmation mail' );
+$stale = test_post( 'signup', 'cached-form@example.test', true, 'POST', null );
+check_alert( ! $messages && false !== strpos( $stale, 'efc_alert=invalid' ), 'stale signup form cannot falsely report confirmation mail sent' );
+$limited = 'limit@example.test';
+for ( $i = 1; $i <= 3; $i++ ) {
+	$_SERVER['REMOTE_ADDR'] = '192.0.2.' . ( 220 + $i );
+	test_post( 'signup', $limited );
+	$latest = mail_token( end( $messages ), 'confirm' );
+	$limited_id = substr( $latest, 0, 64 );
+	// Simulate the 15-minute cooldown elapsing between requests.
+	delete_transient( 'efc_cooldown_' . $limited_id );
+}
+check_alert( 3 === count( $messages ), 'up to three confirmation messages allowed' );
+$_SERVER['REMOTE_ADDR'] = '192.0.2.229';
+test_post( 'signup', strtoupper( $limited ) );
+wp_set_current_user( 1 );
+manage_subscriber( 'invite', $limited );
+wp_set_current_user( 0 );
+check_alert( 3 === count( $messages ), 'rolling limit shared across IPs, address case and admin invitations' );
+check_alert( false !== strpos( test_post( 'confirm', $latest ), 'efc_alert=confirmed' ), 'blocked requests leave latest verification link usable' );
+delete_option( EFC_Alerts::PREFIX . $limited_id );
+$times = get_transient( 'efc_daily_' . $limited_id );
+$times[0] = time() - DAY_IN_SECONDS - 1;
+set_transient( 'efc_daily_' . $limited_id, $times, DAY_IN_SECONDS );
+test_post( 'signup', $limited );
+delete_transient( 'efc_cooldown_' . $limited_id );
+test_post( 'signup', $limited );
+check_alert( 4 === count( $messages ), 'rolling window releases only the expired slot' );
+EFC_Alerts::forget_pending( $limited_id );
+$messages = array();
+unset( $_SERVER['REMOTE_ADDR'] );
 test_post( 'signup', 'bad-email' );
 test_post( 'signup', $address, false );
 check_alert( ! $messages, 'invalid addresses and missing nonces rejected' );
@@ -153,7 +195,9 @@ wp_update_post( array( 'ID' => $id, 'post_title' => 'Changed' ) );
 run_alert( $id );
 check_alert( count( $messages ) === 2 && $messages[1]['to'] === $address && false !== strpos( $messages[1]['message'], get_permalink( $id ) ), 'one event message with a WordPress link after edit and cron replay' );
 $unsubscribe = mail_token( $messages[1], 'unsubscribe' );
-check_alert( (bool) $unsubscribe, 'unsubscribe link supplied' );
+check_alert( $unsubscribe && false !== strpos( $messages[1]['message'], get_post_type_archive_link( 'ef_event' ) . '#efc-unsubscribe=' . $unsubscribe ), 'event mail includes an absolute unsubscribe link' );
+test_post( 'unsubscribe', $unsubscribe, false, 'GET' );
+check_alert( (bool) get_option( EFC_Alerts::PREFIX . substr( $unsubscribe, 0, 64 ) ), 'opening an unsubscribe link alone does not cancel alerts' );
 $feed = uniqid();
 $ics = "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:$feed\nSUMMARY:Feed walk\nDTSTART:" . gmdate( 'Ymd', time() + DAY_IN_SECONDS ) . "T120000Z\nEND:VEVENT\nEND:VCALENDAR";
 EFC_Importer::import_content( $ics, $feed, '', $settings );
@@ -183,7 +227,7 @@ wp_set_current_user( 0 );
 check_alert( ! $disabled, 'admin can turn off signups and delivery' );
 run_alert( $queued );
 check_alert( count( $messages ) === 3, 'switching off cancels pending delivery' );
-test_post( 'unsubscribe', $unsubscribe );
+check_alert( false !== strpos( test_post( 'unsubscribe', $unsubscribe, false ), 'efc_alert=removed' ), 'signed-out unsubscribe works without a signup nonce' );
 wp_set_current_user( 1 );
 check_alert( set_alerts( true ) !== $generation, 're-enabling uses a new queue generation' );
 wp_set_current_user( 0 );
@@ -206,6 +250,10 @@ $messages = array();
 run_alert( $batch );
 check_alert( 20 === count( $messages ), 'first delivery batch limited to 20 recipients' );
 run_alert( $batch );
+$links = array_map( static function ( $mail ) {
+	return mail_token( $mail, 'unsubscribe' );
+}, $messages );
+check_alert( 21 === count( array_unique( array_filter( $links ) ) ), 'each batched recipient gets a personal unsubscribe link' );
 $recipients = array_column( $messages, 'to' );
 check_alert( count( $messages ) === 21 && count( array_unique( $recipients ) ) === 21
 	&& ! in_array( 'late@example.test', $recipients, true ), 'remaining recipients included once and no retroactive delivery' );

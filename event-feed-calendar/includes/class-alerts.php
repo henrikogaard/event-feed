@@ -20,7 +20,7 @@ final class EFC_Alerts {
 		global $wpdb;
 		wp_unschedule_hook( self::HOOK );
 		delete_option( 'efc_alert_key' );
-		foreach ( array( self::PREFIX, 'efc_history_', 'efc_pending_ref_', '_transient_efc_pending_', '_transient_efc_cooldown_', '_transient_efc_rate_' ) as $prefix ) {
+		foreach ( array( self::PREFIX, 'efc_history_', 'efc_pending_ref_', '_transient_efc_pending_', '_transient_efc_cooldown_', '_transient_efc_daily_', '_transient_efc_rate_' ) as $prefix ) {
 			$names = $wpdb->get_col( $wpdb->prepare(
 				"SELECT option_name FROM $wpdb->options WHERE option_name LIKE %s", $wpdb->esc_like( $prefix ) . '%'
 			) );
@@ -63,8 +63,12 @@ final class EFC_Alerts {
 					$result = 'confirmed';
 				}
 			} elseif ( self::generation() && 'signup' === $mode && is_string( $_POST['efc_email'] ?? null )
+				&& is_string( $_POST['efc_website'] ?? null )
 				&& is_string( $_POST['_efc_signup'] ?? null ) && wp_verify_nonce( $_POST['_efc_signup'], 'efc_signup' ) ) {
-				$result = self::request_confirmation( wp_unslash( $_POST['efc_email'] ) );
+				// A filled honeypot gets the normal response without queuing mail.
+				$result = '' === $_POST['efc_website']
+					? self::request_confirmation( wp_unslash( $_POST['efc_email'] ) )
+					: 'requested';
 			}
 		}
 		wp_safe_redirect( add_query_arg( 'efc_alert', $result, get_post_type_archive_link( EFC_Post_Types::PTYPE ) ) . '#efc-alerts', 303 );
@@ -95,8 +99,16 @@ final class EFC_Alerts {
 		if ( $count >= 5 || get_transient( 'efc_cooldown_' . $id ) || get_option( self::PREFIX . $id ) ) {
 			return 'requested';
 		}
+		// Count across IPs and invitations. Expire each send independently.
+		$daily_key = 'efc_daily_' . $id;
+		$now = time();
+		$sent = array_values( array_filter( get_transient( $daily_key ) ?: array(), static function ( $timestamp ) use ( $now ) {
+			return $timestamp > $now - DAY_IN_SECONDS;
+		} ) );
+		if ( count( $sent ) >= 3 || ! set_transient( 'efc_cooldown_' . $id, true, 15 * MINUTE_IN_SECONDS ) ) {
+			return 'requested';
+		}
 		set_transient( $bucket, $count + 1, 15 * MINUTE_IN_SECONDS );
-		set_transient( 'efc_cooldown_' . $id, true, 15 * MINUTE_IN_SECONDS );
 		$code = bin2hex( random_bytes( 32 ) );
 		$pending = array( 'email' => $email, 'proof' => hash( 'sha256', $code ), 'generation' => self::generation() );
 		$pending['expires'] = time() + DAY_IN_SECONDS;
@@ -116,6 +128,8 @@ final class EFC_Alerts {
 			delete_transient( 'efc_cooldown_' . $id );
 			return 'failed';
 		}
+		$sent[] = $now;
+		set_transient( $daily_key, $sent, DAY_IN_SECONDS );
 		return 'requested';
 	}
 
