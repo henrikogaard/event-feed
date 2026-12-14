@@ -121,7 +121,16 @@ final class EFC_Alerts {
 
 	// Imports save dates after wp_insert_post. Defer eligibility checks until the cron callback.
 	public static function published( $new, $old, $post ) {
-		if ( EFC_Post_Types::PTYPE !== $post->post_type || 'publish' !== $new || 'publish' === $old ) {
+		if ( EFC_Post_Types::PTYPE !== $post->post_type ) {
+			return;
+		}
+		// Older installations have no publication marker. Learn it on the first
+		// edit or withdrawal, including feed entries drafted before the upgrade.
+		if ( 'publish' === $old || 'publish' === get_post_meta( $post->ID, '_ef_removed_status', true ) ) {
+			add_post_meta( $post->ID, '_efc_seen_publication', 1, true );
+			return;
+		}
+		if ( 'publish' !== $new ) {
 			return;
 		}
 		if ( ! add_post_meta( $post->ID, '_efc_seen_publication', 1, true ) || ! self::generation() || '' !== $post->post_password ) {
