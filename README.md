@@ -69,8 +69,8 @@ html https://example.com/list {"item":".event","title":"h3 a","start":".start@da
 
 Website events without stable IDs may be replaced when their title or
 date changes. Facebook events with an ID can follow a moved start time.
-An incomplete scrape keeps unseen events. A complete source uses the
-configured removal policy (draft by default).
+Event Feed Calendar keeps previously imported events if a scrape is incomplete.
+See the withdrawal rules below.
 
 ## What the importer handles
 
@@ -83,8 +83,7 @@ configured removal policy (draft by default).
 - HTML event descriptions (X-ALT-DESC) with safe tags kept; venues,
   organizers, geo coordinates, event websites, categories.
 - Dedup: events are matched per calendar UID; unchanged events are not
-  rewritten. Deleted/cancelled events become drafts (configurable: draft /
-  trash / leave).
+  rewritten. The removal policy is configurable (draft / trash / leave).
 - Import window: 30 days back and 12 months ahead by default (settings).
 - Hard caps for pathological feeds (5,000 occurrences per series,
   100,000 expansion steps) with warnings in the log.
@@ -106,11 +105,21 @@ and add `define( 'DISABLE_WP_CRON', true );` in `wp-config.php` if you like.
 
 ## Event Feed Calendar specifics
 
+- Explicit cancellations apply the removal policy immediately. Missing
+  events that have already started stay in the archive. A future event
+  must be missing from two consecutive complete, nonempty imports within
+  the import window before the policy applies. Manual uploads, partial
+  results and empty feeds cannot confirm a withdrawal. A source can flag
+  incomplete data with `X-EFC-PARTIAL:TRUE` and supply a numeric
+  `X-EFC-SNAPSHOT` calendar property so repeated reads of the same
+  snapshot count only once. Without it, two complete imports count.
+
 - Custom post type `ef_event`, taxonomies: event categories, venues,
   organizers (venues/organizers carry address/email/geo as term meta).
 - Front end: month grid (`/events/`), day lists, upcoming list, single event
   pages, keyword and date search, category/venue/organizer archives.
-  Upcoming events and the paginated archive are separate. The legacy
+  Past events expand in place. Load more results without losing the
+  current list, or use ordinary page links without JavaScript. The legacy
   shortcode still shows three recent events if there are no upcoming events.
 - Subscribe from the archive using Apple Calendar, Google Calendar, Outlook
   or a copied HTTPS link. The full feed lives at the archive path plus
@@ -149,10 +158,20 @@ and add `define( 'DISABLE_WP_CRON', true );` in `wp-config.php` if you like.
   recipient count is the number attempted so far. History starts with the
   first event alert after installation, excludes tests and invitations, and
   contains no email addresses. WordPress acceptance does not prove delivery.
-- Alerts cover newly published upcoming events across the calendar. Each
-  occurrence is a separate event. Edits, repeat imports, past events and
-  legacy migration do not send alerts. Finish bulk imports before enabling
-  alerts. WP-Cron processes up to 20 recipients per batch using individual
+- In **Follow events**, choose calendar sync or email. Email defaults to
+  each newly published upcoming event. A subscriber can enter their address
+  again, select preferences and confirm by email to replace their choices.
+  Empty activity selection matches all events. Existing subscribers keep
+  their original frequency and scope. The Monday digest covers the next
+  seven days from 08:00 site time. Reminders and change notices are separate
+  opt-ins. Hourly processing aims for 22–24 hours before the start and skips
+  missed windows. The digest and reminders use the WordPress site clock.
+- Changes to an upcoming event's details and withdrawals are checked after a
+  90-second delay. A withdrawal means the post is no longer publicly listed.
+  A feed configured to leave missing events published cannot indicate their
+  cancellation. Repeat imports of unchanged events stay silent.
+  Each occurrence is independent. Finish bulk imports before enabling alerts.
+  WP-Cron processes up to 20 recipients per batch using individual
   `wp_mail` calls. Timing depends on cron and the site's mail transport.
   Failed deliveries are logged by event ID and are not retried automatically.
 - Turning alerts off closes signup and invalidates pending confirmations and
@@ -161,8 +180,9 @@ and add `define( 'DISABLE_WP_CRON', true );` in `wp-config.php` if you like.
   Every event alert has a personal unsubscribe link. No login is required,
   and unsubscribing works while delivery is off.
 - Public signup uses a hidden bot trap. Confirmation emails are limited to
-  one per address per 15 minutes and three per address in a rolling 24 hours,
-  shared across public signup and administrator invitations. The site also
+  one per address per 15 minutes for signup and separately per event for
+  attendance. The cap of three messages per address in a rolling 24 hours
+  is shared across signup, administrator invitations and RSVPs. The site also
   limits requests by IP. The counters use expiring WordPress transients.
   Clearing the transient cache can reset the limits. Purge cached calendar
   pages after upgrading so the signup form includes the new field.
@@ -173,7 +193,28 @@ and add `define( 'DISABLE_WP_CRON', true );` in `wp-config.php` if you like.
 - Add a **Regular activities** heading, schedule lines such as
   `Wednesday | 18:00`, and details with links. This information appears in
   the unfiltered list and optionally under one filter key. It never creates
-  events or calendar entries. A blank heading hides it.
+  events or calendar entries. A blank heading hides it. An optional diving
+  illustration can accompany the schedule.
+- With email enabled, visitors can RSVP to a future public event. The
+  confirmation link expires in 24 hours or when the event begins. Keep the
+  original email to withdraw. RSVPs are independent of alert subscriptions
+  and Facebook. Administrators see confirmed addresses in the event editor.
+  The hourly job removes them 30 days after the event ends or after deletion.
+  Disable attendance confirmations separately in settings if desired.
+- Set the meeting point as decimal latitude and longitude in the event editor
+  to override imported ICS GEO. The map covers upcoming locations on the
+  current list page. Opening it loads tiles from [OpenStreetMap](https://www.openstreetmap.org/copyright).
+  Single event pages have directions and sharing options. Messenger requires
+  a compatible app on mobile. Desktop users paste the copied link in Messenger.
+  Choose public images in the editor to display a gallery once an event ends.
+- For an upcoming event within nine days, WordPress requests the nearest
+  forecast from [MET Norway](https://api.met.no/weatherapi/locationforecast/2.0/documentation)
+  and, in the Norwegian region, daily high and low tide predictions from
+  [Kartverket](https://vannstand.kartverket.no/tideapi_no.html). Requests use
+  rounded public coordinates, the site URL and, for tides, the date. Results
+  are cached for an hour. Unavailable data is omitted. Times use the site
+  timezone. Administrators can turn these requests off under Feeds & Import.
+  Review your privacy notice before enabling services that handle visitor data.
 - Cards and event pages prefer the featured image. ICS IMAGE and image ATTACH
   can supply covers. By default a remote cover loads in the visitor's browser.
   To copy authorized images into the Media Library, configure their HTTPS
@@ -236,11 +277,12 @@ type for the legacy records.
 ```sh
 EFC_TEST_WP=/path/to/disposable/wordpress php tests/wordpress-test.php
 EFC_TEST_WP=/path/to/disposable/wordpress php tests/alerts-test.php
+EFC_TEST_WP=/path/to/disposable/wordpress php tests/hub-test.php
 ```
 
 It checks event updates, interrupted imports, migration across batches,
 schedule recovery, translation, shortcodes and Oslo daylight saving time.
-Run the alerts suite on a fresh database with administrator ID 1. It captures
+Run the alerts and hub suites separately on fresh databases with administrator ID 1. It captures
 mail through `pre_wp_mail`, exercises signup, confirmation, publication,
 batching, unsubscribe, admin permissions, invitations, search, CSV export,
 removal and notification history. It removes test subscriptions at the end.

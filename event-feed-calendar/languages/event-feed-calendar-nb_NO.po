@@ -338,3 +338,138 @@ msgstr "Neste"
 
 msgid "Leave this field empty"
 msgstr "La dette feltet stå tomt"
+
+msgid "24-hour reminders"
+msgstr "Påminnelse dagen før"
+
+msgid "All"
+msgstr "Alle"
+
+msgid "Changes and cancellations"
+msgstr "Endringer og avlysninger"
+
+msgid "Check your inbox for a confirmation link. If already confirmed, no action is needed."
+msgstr "Se etter en bekreftelseslenke i innboksen. Har du allerede bekreftet, trenger du ikke gjøre noe."
+
+msgid "Choose activities and frequency"
+msgstr "Velg aktiviteter og hvor ofte du vil få e-post"
+
+msgid "Clear filters"
+msgstr "Nullstill søket"
+
+msgid "Confirm attendance"
+msgstr "Bekreft påmelding"
+
+msgid "Confirm or withdraw by email. Only site administrators can see your address. This does not subscribe you to alerts."
+msgstr "Bekreft påmeldingen eller meld deg av via e-post. Bare administratorene ser adressen din. Du blir ikke abonnent på e-postvarsler."
+
+msgid "Confirm within 24 hours and before the event starts. Ignore this message if you did not request it."
+msgstr "Bekreft innen 24 timer og før aktiviteten starter. Se bort fra meldingen hvis du ikke ba om påmelding."
+
+msgid "Confirmed attendees"
+msgstr "Bekreftede deltakere"
+
+msgid "Disable attendance confirmations"
+msgstr "Slå av påmelding til aktiviteter"
+
+msgid "Disable forecasts from MET Norway and Kartverket for public coordinates"
+msgstr "Slå av varsler fra MET Norway og Kartverket for offentlige koordinater"
+
+msgid "Each new event"
+msgstr "Hver ny aktivitet"
+
+msgid "Email frequency"
+msgstr "Hvor ofte vil du få e-post?"
+
+msgid "Enter your address to subscribe or change preferences. Confirm by email and unsubscribe at any time."
+msgstr "Skriv inn adressen din for å abonnere eller endre valg. Bekreft på e-post. Du kan melde deg av når som helst."
+
+msgid "Event cancelled or withdrawn"
+msgstr "Aktivitet avlyst eller trukket tilbake"
+
+msgid "Event details"
+msgstr "Se aktivitet"
+
+msgid "Event reminder"
+msgstr "Påminnelse om aktivitet"
+
+msgid "Event updated"
+msgstr "Aktivitet oppdatert"
+
+msgid "Follow events"
+msgstr "Følg aktiviteter"
+
+msgid "Forecast near the meeting point"
+msgstr "Varsel ved oppmøtestedet"
+
+msgid "High tide"
+msgstr "Flo"
+
+msgid "Leave empty for all activities"
+msgstr "La alle stå tomme for å få alle aktiviteter"
+
+msgid "Low tide"
+msgstr "Fjære"
+
+msgid "Map of events on this page"
+msgstr "Vis aktivitetene på kart"
+
+msgid "Meeting point (latitude, longitude)"
+msgstr "Oppmøtested (breddegrad, lengdegrad)"
+
+msgid "Open photo"
+msgstr "Åpne bilde"
+
+msgid "Photos after the event (image IDs)"
+msgstr "Bilder etter aktiviteten (bilde-ID-er)"
+
+msgid "RSVP"
+msgstr "Meld deg på"
+
+msgid "Select photos"
+msgstr "Velg bilder"
+
+msgid "Share"
+msgstr "Del"
+
+msgid "Show a diving illustration"
+msgstr "Vis en dykkerillustrasjon"
+
+msgid "This week’s events"
+msgstr "Ukens aktiviteter"
+
+msgid "Weekly digest"
+msgstr "Ukentlig oversikt"
+
+msgid "Withdraw my RSVP"
+msgstr "Trekk påmeldingen"
+
+msgid "Your RSVP has been withdrawn."
+msgstr "Du har trukket påmeldingen din."
+
+msgid "Your attendance is confirmed. Keep your email to withdraw later."
+msgstr "Du er påmeldt. Ta vare på e-posten hvis du vil melde deg av senere."
+
+msgid "Your email preferences have been confirmed."
+msgstr "Du har bekreftet valgene dine for e-postvarsler."
+
+msgid "Paste the copied link in Messenger."
+msgstr "Lim inn den kopierte lenken i Messenger."
+
+msgid "Notify me"
+msgstr "Få varsel"
+
+msgid "of"
+msgstr "av"
+
+msgid "Email"
+msgstr "E-post"
+
+msgid "Calendar subscription"
+msgstr "Kalender"
+
+msgid "Show more activities"
+msgstr "Vis flere aktiviteter"
+
+msgid "Explicit cancellations apply immediately. Past events stay published if missing. Future events must be missing from two complete, nonempty imports."
+msgstr "Avlysninger behandles med en gang. Tidligere aktiviteter forblir publisert selv om de mangler i kilden. Kommende aktiviteter må mangle i to fullstendige importer med innhold."

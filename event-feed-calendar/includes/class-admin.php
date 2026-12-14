@@ -97,6 +97,9 @@ final class EFC_Admin {
 			'week_start'       => isset( $in['efc_week_start'] ) && '0' === $in['efc_week_start'] ? 0 : 1,
 			'email_alerts'     => empty( $in['efc_email_alerts'] ) ? '' : ( $old['email_alerts'] ?: wp_generate_uuid4() ),
 			'filters'          => sanitize_textarea_field( wp_unslash( $in['efc_filters'] ?? '' ) ),
+			'notice_art'       => empty( $in['efc_notice_art'] ) ? '' : 'diving',
+			'disable_rsvp'     => ! empty( $in['efc_disable_rsvp'] ),
+			'disable_conditions' => ! empty( $in['efc_disable_conditions'] ),
 			'notice_title'     => sanitize_text_field( wp_unslash( $in['efc_notice_title'] ?? '' ) ),
 			'notice_times'     => sanitize_textarea_field( wp_unslash( $in['efc_notice_times'] ?? '' ) ),
 			'notice_text'      => wp_kses_post( wp_unslash( $in['efc_notice_text'] ?? '' ) ),
@@ -208,6 +211,23 @@ final class EFC_Admin {
 				<td><input type="url" id="efc_url" name="efc_url" value="<?php echo esc_attr( $url ); ?>" class="regular-text" /></td>
 			</tr>
 			<tr>
+				<th><label for="efc_point"><?php esc_html_e( 'Meeting point (latitude, longitude)', 'event-feed-calendar' ); ?></label></th>
+				<td><input id="efc_point" name="efc_point" value="<?php echo esc_attr( get_post_meta( $post->ID, '_efc_point', true ) ); ?>" placeholder="60.1234, 5.1234" class="regular-text"></td>
+			</tr>
+			<tr>
+				<th><label for="efc_gallery"><?php esc_html_e( 'Photos after the event (image IDs)', 'event-feed-calendar' ); ?></label></th>
+				<td><input id="efc_gallery" name="efc_gallery" value="<?php echo esc_attr( get_post_meta( $post->ID, '_efc_gallery', true ) ); ?>" class="regular-text">
+				<?php if ( current_user_can( 'upload_files' ) ) :
+					wp_enqueue_media();
+					wp_enqueue_script( 'efc-gallery', plugins_url( 'assets/gallery.js', EFC_PLUGIN_FILE ), array( 'media-editor' ), filemtime( EFC_PATH . 'assets/gallery.js' ), true ); ?>
+					<button type="button" class="button" id="efc-photos"><?php esc_html_e( 'Select photos', 'event-feed-calendar' ); ?></button>
+				<?php endif; ?></td>
+			</tr>
+			<?php if ( current_user_can( 'manage_options' ) ) : ?>
+				<tr><th><?php esc_html_e( 'Confirmed attendees', 'event-feed-calendar' ); ?></th>
+				<td><?php echo esc_html( implode( ', ', EFC_Hub::guests( $post->ID ) ) ?: '—' ); ?></td></tr>
+			<?php endif; ?>
+			<tr>
 				<th><label for="efc_credit"><?php esc_html_e( 'Public credit', 'event-feed-calendar' ); ?></label></th>
 				<td><input id="efc_credit" name="efc_credit" class="regular-text" value="<?php echo esc_attr( get_post_meta( $post->ID, '_ef_credit_override', true ) ); ?>">
 				<p class="description"><?php esc_html_e( 'Leave blank for imported credits. Enter a dash to hide them. A featured image overrides the imported cover.', 'event-feed-calendar' ); ?></p></td>
@@ -231,6 +251,16 @@ final class EFC_Admin {
 			return;
 		}
 
+		if ( isset( $_POST['efc_point'] ) ) {
+			$point = EFC_Hub::coordinates( sanitize_text_field( wp_unslash( $_POST['efc_point'] ) ) );
+			if ( $point || '' === trim( $_POST['efc_point'] ) ) update_post_meta( $post_id, '_efc_point', $point ? implode( ',', $point ) : '' );
+		}
+		if ( isset( $_POST['efc_gallery'] ) && current_user_can( 'upload_files' ) ) {
+			$ids = array_filter( wp_parse_id_list( $_POST['efc_gallery'] ), static function ( $id ) {
+				return $id && wp_attachment_is_image( $id ) && current_user_can( 'read_post', $id );
+			} );
+			update_post_meta( $post_id, '_efc_gallery', implode( ',', $ids ) );
+		}
 		if ( isset( $_POST['efc_credit'] ) ) {
 			update_post_meta( $post_id, '_ef_credit_override', sanitize_text_field( wp_unslash( $_POST['efc_credit'] ) ) );
 		}
@@ -851,7 +881,7 @@ final class EFC_Admin {
 								<option value="trash" <?php selected( $settings['removal'], 'trash' ); ?>><?php esc_html_e( 'Move to trash', 'event-feed-calendar' ); ?></option>
 								<option value="leave" <?php selected( $settings['removal'], 'leave' ); ?>><?php esc_html_e( 'Leave untouched', 'event-feed-calendar' ); ?></option>
 							</select>
-							<p class="description"><?php esc_html_e( 'Applied when an event is deleted from the source calendar, or a recurring instance is cancelled.', 'event-feed-calendar' ); ?></p>
+							<p class="description"><?php esc_html_e( 'Explicit cancellations apply immediately. Past events stay published if missing. Future events must be missing from two complete, nonempty imports.', 'event-feed-calendar' ); ?></p>
 						</td>
 					</tr>
 					<tr>
@@ -875,6 +905,8 @@ final class EFC_Admin {
 					<tr>
 						<th scope="row"><?php esc_html_e( 'Email alerts', 'event-feed-calendar' ); ?></th>
 						<td>
+							<label><input type="checkbox" name="efc_disable_conditions" value="1" <?php checked( $settings['disable_conditions'] ); ?>> <?php esc_html_e( 'Disable forecasts from MET Norway and Kartverket for public coordinates', 'event-feed-calendar' ); ?></label><br>
+							<label><input type="checkbox" name="efc_disable_rsvp" value="1" <?php checked( $settings['disable_rsvp'] ); ?>> <?php esc_html_e( 'Disable attendance confirmations', 'event-feed-calendar' ); ?></label><br>
 							<label><input type="checkbox" id="efc_email_alerts" name="efc_email_alerts" value="1" <?php checked( (bool) $settings['email_alerts'] ); ?>>
 								<?php esc_html_e( 'Enable public signup and email delivery for new events', 'event-feed-calendar' ); ?></label>
 							<p class="description"><?php esc_html_e( 'Only confirmed subscribers receive alerts. Turning this off stops signups and delivery. Existing subscriptions are retained.', 'event-feed-calendar' ); ?></p>
@@ -891,6 +923,7 @@ final class EFC_Admin {
 					<tr>
 						<th scope="row"><?php esc_html_e( 'Regular activities', 'event-feed-calendar' ); ?></th>
 						<td>
+							<label><input type="checkbox" name="efc_notice_art" value="1" <?php checked( 'diving', $settings['notice_art'] ); ?>> <?php esc_html_e( 'Show a diving illustration', 'event-feed-calendar' ); ?></label><br>
 							<label for="efc_notice_title"><?php esc_html_e( 'Heading (leave empty to hide)', 'event-feed-calendar' ); ?></label>
 							<input class="widefat" id="efc_notice_title" name="efc_notice_title" value="<?php echo esc_attr( $settings['notice_title'] ); ?>">
 							<label for="efc_notice_times"><?php esc_html_e( 'Schedule, one label | time per line', 'event-feed-calendar' ); ?></label>

@@ -20,14 +20,15 @@ final class EFC_Alerts {
 		global $wpdb;
 		wp_unschedule_hook( self::HOOK );
 		delete_option( 'efc_alert_key' );
-		foreach ( array( self::PREFIX, 'efc_history_', 'efc_pending_ref_', '_transient_efc_pending_', '_transient_efc_cooldown_', '_transient_efc_daily_', '_transient_efc_rate_' ) as $prefix ) {
+		delete_option( 'efc_digest_week' );
+		foreach ( array( self::PREFIX, 'efc_history_', 'efc_guest_', 'efc_broadcast_', '_transient_efc_before_', '_transient_efc_booking_', '_transient_efc_conditions_', 'efc_pending_ref_', '_transient_efc_pending_', '_transient_efc_cooldown_', '_transient_efc_daily_', '_transient_efc_rate_' ) as $prefix ) {
 			$names = $wpdb->get_col( $wpdb->prepare(
 				"SELECT option_name FROM $wpdb->options WHERE option_name LIKE %s", $wpdb->esc_like( $prefix ) . '%'
 			) );
 			foreach ( $names as $name ) {
 				if ( 'efc_pending_ref_' === $prefix ) {
 					self::forget_pending( substr( $name, strlen( $prefix ) ) );
-				} elseif ( self::PREFIX === $prefix || 'efc_history_' === $prefix ) {
+				} elseif ( 0 === strpos( $prefix, 'efc_' ) ) {
 					delete_option( $name );
 				} else {
 					delete_transient( substr( $name, strlen( '_transient_' ) ) );
@@ -45,29 +46,36 @@ final class EFC_Alerts {
 		$code = is_string( $_POST['efc_code'] ?? null ) ? $_POST['efc_code'] : '';
 		$result = 'invalid';
 		if ( 'POST' === ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) {
-			if ( 'unsubscribe' === $mode && preg_match( '/^([a-f0-9]{64})\.([a-f0-9]{64})$/D', $code, $m ) ) {
+			if ( in_array( $mode, array( 'attend', 'leave' ), true ) ) {
+				$result = EFC_Hub::respond( $mode, $code );
+			} elseif ( 'unsubscribe' === $mode && preg_match( '/^([a-f0-9]{64})\.([a-f0-9]{64})$/D', $code, $m ) ) {
 				$key = self::PREFIX . $m[1];
 				$row = get_option( $key );
 				if ( $row && hash_equals( self::signature( $row ), $m[2] ) ) {
 					delete_option( $key );
+					self::forget_pending( $m[1] );
 					$result = 'removed';
 				}
 			} elseif ( self::generation() && 'confirm' === $mode && preg_match( '/^([a-f0-9]{64})\.([a-f0-9]{64})$/D', $code, $m ) ) {
 				$key = 'efc_pending_' . $m[1];
 				$row = get_transient( $key );
 				if ( $row && hash_equals( $row['proof'], hash( 'sha256', $m[2] ) ) && self::generation() === $row['generation'] ) {
-					add_option( self::PREFIX . $m[1], array(
-						'email' => $row['email'], 'confirmed' => time(), 'salt' => bin2hex( random_bytes( 32 ) ),
-					), '', false );
-					self::forget_pending( $m[1] );
-					$result = 'confirmed';
+					$name = self::PREFIX . $m[1];
+					$existing = get_option( $name );
+					if ( ( $row['previous'] ?? '' ) === ( $existing['salt'] ?? '' ) && delete_transient( $key ) ) {
+						$record = $existing ?: array( 'email' => $row['email'], 'confirmed' => time(), 'salt' => bin2hex( random_bytes( 32 ) ) );
+						$record['prefs'] = $row['prefs'] ?? array();
+						update_option( $name, $record, false );
+						delete_option( 'efc_pending_ref_' . $m[1] );
+						$result = 'confirmed';
+					}
 				}
-			} elseif ( self::generation() && 'signup' === $mode && is_string( $_POST['efc_email'] ?? null )
+			} elseif ( self::generation() && in_array( $mode, array( 'signup', 'rsvp' ), true ) && is_string( $_POST['efc_email'] ?? null )
 				&& is_string( $_POST['efc_website'] ?? null )
 				&& is_string( $_POST['_efc_signup'] ?? null ) && wp_verify_nonce( $_POST['_efc_signup'], 'efc_signup' ) ) {
 				// A filled honeypot gets the normal response without queuing mail.
 				$result = '' === $_POST['efc_website']
-					? self::request_confirmation( wp_unslash( $_POST['efc_email'] ) )
+					? self::request_confirmation( wp_unslash( $_POST['efc_email'] ), EFC_Bulletins::preferences(), 'rsvp' === $mode ? (int) ( $_POST['event'] ?? 0 ) : null )
 					: 'requested';
 			}
 		}
@@ -84,7 +92,7 @@ final class EFC_Alerts {
 		delete_option( 'efc_pending_ref_' . $id );
 	}
 
-	public static function request_confirmation( $email ) {
+	public static function request_confirmation( $email, $prefs = null, $event = null ) {
 		$email = is_string( $email ) ? strtolower( trim( $email ) ) : '';
 		if ( ! self::generation() || strlen( $email ) > 254 || ! is_email( $email ) ) {
 			return 'invalid';
@@ -96,7 +104,10 @@ final class EFC_Alerts {
 		$id = hash_hmac( 'sha256', $email, get_option( 'efc_alert_key' ) );
 		$bucket = 'efc_rate_' . wp_hash( $_SERVER['REMOTE_ADDR'] ?? '' );
 		$count = (int) get_transient( $bucket );
-		if ( $count >= 5 || get_transient( 'efc_cooldown_' . $id ) || get_option( self::PREFIX . $id ) ) {
+		$existing = get_option( self::PREFIX . $id );
+		if ( null !== $event && ! EFC_Hub::can_join( $event ) ) return 'invalid';
+		$cooldown = 'efc_cooldown_' . $id . ( $event ? '_' . $event : '' );
+		if ( $count >= 5 || get_transient( $cooldown ) || ( ! $event && $existing && ( ! $prefs || empty( $_POST['efc_preferences'] ) || $prefs === ( $existing['prefs'] ?? array() ) ) ) ) {
 			return 'requested';
 		}
 		// Count across IPs and invitations. Expire each send independently.
@@ -105,16 +116,33 @@ final class EFC_Alerts {
 		$sent = array_values( array_filter( get_transient( $daily_key ) ?: array(), static function ( $timestamp ) use ( $now ) {
 			return $timestamp > $now - DAY_IN_SECONDS;
 		} ) );
-		if ( count( $sent ) >= 3 || ! set_transient( 'efc_cooldown_' . $id, true, 15 * MINUTE_IN_SECONDS ) ) {
+		if ( count( $sent ) >= 3 || ! set_transient( $cooldown, true, 15 * MINUTE_IN_SECONDS ) ) {
 			return 'requested';
 		}
 		set_transient( $bucket, $count + 1, 15 * MINUTE_IN_SECONDS );
 		$code = bin2hex( random_bytes( 32 ) );
 		$pending = array( 'email' => $email, 'proof' => hash( 'sha256', $code ), 'generation' => self::generation() );
+		if ( $event ) {
+			if ( ! EFC_Hub::invite( $event, $id, $pending, $code ) ) {
+				delete_transient( $cooldown );
+				return 'failed';
+			}
+		} elseif ( ! self::confirmation_mail( $id, $pending, $existing, $prefs, $code ) ) {
+			delete_transient( $cooldown );
+			return 'failed';
+		}
+		$sent[] = $now;
+		set_transient( $daily_key, $sent, DAY_IN_SECONDS );
+		return 'requested';
+	}
+
+	private static function confirmation_mail( $id, $pending, $existing, $prefs, $code ) {
+		$email = $pending['email'];
+		$pending['previous'] = $existing['salt'] ?? '';
+		$pending['prefs'] = $prefs;
 		$pending['expires'] = time() + DAY_IN_SECONDS;
 		if ( ! set_transient( 'efc_pending_' . $id, $pending, DAY_IN_SECONDS ) ) {
-			delete_transient( 'efc_cooldown_' . $id );
-			return 'failed';
+			return false;
 		}
 		// External object caches cannot enumerate transients. Index only opaque IDs.
 		if ( wp_using_ext_object_cache() ) {
@@ -123,14 +151,10 @@ final class EFC_Alerts {
 		$url = get_post_type_archive_link( EFC_Post_Types::PTYPE ) . '#efc-confirm=' . $id . '.' . $code;
 		$subject = sprintf( __( 'Confirm event alerts for %s', 'event-feed-calendar' ), get_bloginfo( 'name' ) );
 		$body = __( 'Confirm within 24 hours to receive email about new events. If you did not ask for this, ignore this message.', 'event-feed-calendar' );
-		if ( ! wp_mail( $email, $subject, $body . "\n\n" . $url ) ) {
-			self::forget_pending( $id );
-			delete_transient( 'efc_cooldown_' . $id );
-			return 'failed';
-		}
-		$sent[] = $now;
-		set_transient( $daily_key, $sent, DAY_IN_SECONDS );
-		return 'requested';
+		if ( $prefs ) $body .= "\n\n" . EFC_Bulletins::describe( $prefs );
+		if ( wp_mail( $email, $subject, $body . "\n\n" . $url ) ) return true;
+		self::forget_pending( $id );
+		return false;
 	}
 
 	// Imports save dates after wp_insert_post. Defer eligibility checks until the cron callback.
@@ -161,7 +185,7 @@ final class EFC_Alerts {
 		wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::HOOK, array( $post->ID ) );
 	}
 
-	private static function event_message( $post ) {
+	public static function event_message( $post ) {
 		$id = $post->ID;
 		$details = EFC_Calendar::event_details( $id );
 		$title = sanitize_text_field( wp_specialchars_decode( $post->post_title, ENT_QUOTES ) );
@@ -218,17 +242,17 @@ final class EFC_Alerts {
 		) );
 		list( $subject, $body ) = self::event_message( $post );
 		$history = get_option( 'efc_history_' . $id, array( 'accepted' => 0, 'failed' => 0, 'last' => 0 ) );
+		$kinds = EFC_Bulletins::kinds( $id );
 		$attempted = false;
 		foreach ( $batch as $recipient ) {
 			$state['after'] = (int) $recipient->option_id;
 			$row = get_option( $recipient->option_name );
-			if ( ! $row ) {
+			if ( ! $row || ! EFC_Bulletins::wants( $row, 'instant', $kinds ) ) {
 				continue;
 			}
 			$key = substr( $recipient->option_name, strlen( self::PREFIX ) );
-			$link = get_post_type_archive_link( EFC_Post_Types::PTYPE ) . '#efc-unsubscribe=' . $key . '.' . self::signature( $row );
 			$attempted = true;
-			if ( ! wp_mail( $row['email'], $subject, $body . "\n\n" . __( 'Unsubscribe', 'event-feed-calendar' ) . "\n" . $link ) ) {
+			if ( ! self::notify( $row, $key, $subject, $body ) ) {
 				$history['failed']++;
 				EFC_Importer::log( 'Event notification failed for event ' . $id, 'warning' );
 			} else {
@@ -244,5 +268,10 @@ final class EFC_Alerts {
 			update_post_meta( $id, '_efc_delivery', $state );
 			wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::HOOK, array( $id ) );
 		}
+	}
+
+	public static function notify( $row, $key, $subject, $body ) {
+		$link = get_post_type_archive_link( EFC_Post_Types::PTYPE ) . '#efc-unsubscribe=' . $key . '.' . self::signature( $row );
+		return wp_mail( $row['email'], $subject, $body . "\n\n" . __( 'Unsubscribe', 'event-feed-calendar' ) . "\n" . $link );
 	}
 }
