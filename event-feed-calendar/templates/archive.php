@@ -48,13 +48,39 @@ if ( is_tax() ) {
 	}
 }
 
+$efc_kinds = $efc_settings['club_dives'] ? array(
+	'dives' => 'Klubbdykk', 'trips' => 'Turer', 'courses' => 'Kurs', 'work' => 'Dugnad', 'social' => 'Sosiale arrangementer',
+) : array();
+$efc_kind = sanitize_key( $_GET['efkind'] ?? '' );
+if ( ! isset( $efc_kinds[ $efc_kind ] ) ) {
+	$efc_kind = '';
+}
+if ( $efc_kind ) {
+	$efc_base = add_query_arg( 'efkind', $efc_kind, $efc_base );
+}
+$efc_filters = array(
+	'cat' => $efc_cat, 'venue' => $efc_venue, 'organizer' => $efc_organizer,
+	'kind' => $efc_kind, 'search' => $efc_search, 'base_url' => $efc_base,
+);
+wp_enqueue_script( 'efc-subscribe', plugins_url( 'assets/subscribe.js', EFC_PLUGIN_FILE ), array(), filemtime( EFC_PATH . 'assets/subscribe.js' ), true );
 get_header();
 ?>
 <main class="efc-wrap" id="site-content">
-	<h1><?php echo is_tax() ? esc_html( single_term_title( '', false ) ) : esc_html__( 'Events', 'event-feed-calendar' ); ?></h1>
+	<div class="efc-heading">
+		<h1><?php echo is_tax() ? esc_html( single_term_title( '', false ) ) : esc_html__( 'Events', 'event-feed-calendar' ); ?></h1>
+		<?php require EFC_PATH . 'templates/subscribe.php'; ?>
+	</div>
 	<form class="efc-search" action="<?php echo esc_url( EFC_Calendar::archive_url() ); ?>" method="get">
 		<input type="hidden" name="efview" value="list" />
 		<input type="search" name="efq" aria-label="<?php esc_attr_e( 'Search events', 'event-feed-calendar' ); ?>" placeholder="<?php esc_attr_e( 'Search events', 'event-feed-calendar' ); ?>" value="<?php echo esc_attr( $efc_search ); ?>" />
+		<?php if ( $efc_kinds ) : ?>
+			<select name="efkind" aria-label="Aktivitetstype">
+				<option value="">Alle aktiviteter</option>
+				<?php foreach ( $efc_kinds as $efc_key => $efc_label ) : ?>
+					<option value="<?php echo esc_attr( $efc_key ); ?>" <?php selected( $efc_key, $efc_kind ); ?>><?php echo esc_html( $efc_label ); ?></option>
+				<?php endforeach; ?>
+			</select>
+		<?php endif; ?>
 		<input type="date" name="efday" aria-label="<?php esc_attr_e( 'Date', 'event-feed-calendar' ); ?>" value="<?php echo esc_attr( $efc_day ); ?>" />
 		<button type="submit"><?php esc_html_e( 'Search', 'event-feed-calendar' ); ?></button>
 	</form>
@@ -65,13 +91,7 @@ get_header();
 	</div>
 	<?php
 	if ( 'grid' === $efc_view ) {
-		$efc_data = EFC_Calendar::month_data( $efc_ym, array(
-			'cat'      => $efc_cat,
-			'venue'    => $efc_venue,
-			'organizer' => $efc_organizer,
-			'search'    => $efc_search,
-			'base_url' => $efc_base,
-		) );
+		$efc_data = EFC_Calendar::month_data( $efc_ym, $efc_filters );
 		if ( $efc_data ) {
 			EFC_Calendar::grid_markup( $efc_data );
 		}
@@ -83,20 +103,30 @@ get_header();
 		} else {
 			$efc_mode = 'upcoming';
 		}
-		$efc_data = EFC_Calendar::list_data( array(
-			'mode'     => $efc_mode,
-			'ym'       => $efc_ym,
-			'ymd'      => $efc_day,
-			'page'     => $efc_page,
-			'days'     => 366 * 3,
-			'show_recent' => true,
-			'cat'      => $efc_cat,
-			'venue'    => $efc_venue,
-			'organizer' => $efc_organizer,
-			'search'    => $efc_search,
-			'base_url' => $efc_base,
+		$efc_data = EFC_Calendar::list_data( $efc_filters + array(
+			'mode' => $efc_mode, 'ym' => $efc_ym, 'ymd' => $efc_day, 'page' => $efc_page, 'days' => 366 * 3,
 		) );
 		EFC_Calendar::list_markup( $efc_data );
+		if ( 'upcoming' === $efc_mode ) {
+			if ( $efc_settings['club_dives'] && ! is_tax() && ! $efc_search && ( ! $efc_kind || 'dives' === $efc_kind ) ) {
+				?>
+				<section class="efc-dives">
+					<h2>Faste klubbdykk</h2>
+					<div><strong>Onsdag</strong> kl. 18.00</div>
+					<div><strong>Søndag</strong> kl. 11.00</div>
+					<p>Dette er vanlige dykketider. Sjekk <a href="https://www.facebook.com/groups/stavangerdykkerklubb/">Facebook-gruppen</a> for å se om dykket blir noe av og hvor vi møtes.</p>
+				</section>
+				<?php
+			}
+			$efc_past = EFC_Calendar::list_data( $efc_filters + array(
+				'mode' => 'past', 'per_page' => 6, 'page' => max( 1, absint( $_GET['efpast'] ?? 1 ) ),
+			) );
+			if ( $efc_past['rows'] ) {
+				echo '<div id="efc-past">';
+				EFC_Calendar::list_markup( $efc_past );
+				echo '</div>';
+			}
+		}
 		if ( 'day' === $efc_mode ) {
 			printf( '<p class="efc-back"><a href="%s">&laquo; %s</a></p>', esc_url( add_query_arg( array( 'efview' => 'grid', 'efm' => substr( $efc_day, 0, 7 ), 'efday' => false ), $efc_base ) ), esc_html__( 'Back to calendar', 'event-feed-calendar' ) );
 		}

@@ -12,6 +12,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class EFC_Calendar {
 
 	public static function init() {
+		add_action( 'parse_request', array( __CLASS__, 'serve_subscription' ), 0 );
+		add_action( 'save_post_ef_event', array( __CLASS__, 'advance_revision' ) );
 		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'enqueue' ) );
 		add_filter( 'template_include', array( __CLASS__, 'template_include' ) );
 		add_action( 'admin_post_efc_event_ics', array( __CLASS__, 'event_ics' ) );
@@ -115,10 +117,11 @@ final class EFC_Calendar {
 	 * @param bool  $future_only
 	 * @return int[] Post ids.
 	 */
-	public static function range_query( $start_ts, $end_ts, array $tax = array(), $limit = 0, $offset = 0, $future_only = false, $search = '' ) {
+	public static function range_query( $start_ts, $end_ts, array $tax = array(), $limit = 0, $offset = 0, $future_only = false, $search = '', $kind = '' ) {
 		$args = array(
 			'post_type'              => EFC_Post_Types::PTYPE,
 			'post_status'            => 'publish',
+			'has_password'           => false,
 			'posts_per_page'         => $limit > 0 ? (int) $limit : 500,
 			'offset'                 => (int) $offset,
 			'fields'                 => 'ids',
@@ -144,8 +147,36 @@ final class EFC_Calendar {
 		if ( $tax ) {
 			$args['tax_query'] = $tax;
 		}
+		self::restrict_kind( $args, $kind );
 		$q = new WP_Query( $args );
 		return array_map( 'intval', $q->posts );
+	}
+
+	// Match existing titles and categories without rewriting migrated or imported taxonomy.
+	private static function restrict_kind( &$query, $kind ) {
+		$patterns = array(
+			'dives' => '/dykk(?!erklubb)|dive/iu',
+			'trips' => '/\btur(?:er|en)?\b|dykketur|klubbtur|helgetur|reise|safari/iu',
+			'courses' => '/kurs|opplæring|trening/iu',
+			'work' => '/dugnad|rydd|strandrens/iu',
+			'social' => '/sosial|fest|julebord|grill|pizza|pubkveld|klubbkveld|familiedag|årsmøte/iu',
+		);
+		if ( ! isset( $patterns[ $kind ] ) ) {
+			return;
+		}
+		$posts = get_posts( array(
+			'post_type' => EFC_Post_Types::PTYPE, 'post_status' => 'publish', 'has_password' => false,
+			'numberposts' => -1, 'update_post_meta_cache' => false,
+		) );
+		$ids = array();
+		foreach ( $posts as $post ) {
+			$terms = get_the_terms( $post, 'ef_event_cat' );
+			$names = is_array( $terms ) ? implode( ' ', wp_list_pluck( $terms, 'name' ) ) : '';
+			if ( preg_match( $patterns[ $kind ], $post->post_title . ' ' . $names ) ) {
+				$ids[] = $post->ID;
+			}
+		}
+		$query['post__in'] = $ids ?: array( 0 );
 	}
 
 	/**
@@ -164,7 +195,7 @@ final class EFC_Calendar {
 		$base_url = ! empty( $args['base_url'] ) ? $args['base_url'] : self::archive_url();
 		$tax = self::tax_query( isset( $args['cat'] ) ? $args['cat'] : '', $args['venue'] ?? '', $args['organizer'] ?? '' );
 
-		$ids = self::range_query( $range[0], $range[1], $tax, 0, 0, false, $args['search'] ?? '' );
+		$ids = self::range_query( $range[0], $range[1], $tax, 0, 0, false, $args['search'] ?? '', $args['kind'] ?? '' );
 		$events = array();
 		foreach ( $ids as $id ) {
 			$s = (string) get_post_meta( $id, '_ef_start_local', true );
@@ -248,7 +279,7 @@ final class EFC_Calendar {
 
 		if ( 'day' === $mode ) {
 			$range = self::day_range_ts( $args['ymd'] );
-			$ids = $range ? self::range_query( $range[0], $range[1], $tax, 2000, 0, false, $args['search'] ?? '' ) : array();
+			$ids = $range ? self::range_query( $range[0], $range[1], $tax, 2000, 0, false, $args['search'] ?? '', $args['kind'] ?? '' ) : array();
 			// Precise filter: the event must actually cover this local date.
 			$filtered = array();
 			foreach ( $ids as $id ) {
@@ -263,11 +294,24 @@ final class EFC_Calendar {
 			$ids = $filtered;
 			$paginated = array_slice( $ids, ( $page - 1 ) * $per_page, $per_page );
 			$found = count( $ids );
+		} elseif ( 'past' === $mode ) {
+			$query = array(
+				'post_type' => EFC_Post_Types::PTYPE, 'post_status' => 'publish', 'has_password' => false,
+				'fields' => 'ids', 'posts_per_page' => $per_page, 'paged' => $page,
+				'orderby' => array( 'meta_value_num' => 'DESC', 'ID' => 'DESC' ),
+				'meta_key' => '_ef_end_ts', 'meta_compare' => '<', 'meta_value' => $now, 'meta_type' => 'NUMERIC',
+				'tax_query' => $tax, 's' => $args['search'] ?? '',
+			);
+			self::restrict_kind( $query, $args['kind'] ?? '' );
+			$past = new WP_Query( $query );
+			$paginated = $past->posts;
+			$found = $past->found_posts;
+			$title = __( 'Past events', 'event-feed-calendar' );
 		} elseif ( 'month' === $mode ) {
 			$range = self::month_range_ts( isset( $args['ym'] ) ? $args['ym'] : '' );
 			$ids = array();
 			if ( $range ) {
-				$all = self::range_query( $range[0], $range[1], $tax, 2000, 0, false, $args['search'] ?? '' );
+				$all = self::range_query( $range[0], $range[1], $tax, 2000, 0, false, $args['search'] ?? '', $args['kind'] ?? '' );
 				$found = count( $all );
 				$ids = array_slice( $all, ( $page - 1 ) * $per_page, $per_page );
 				$ym_title = new DateTimeImmutable( $args['ym'] . '-01', wp_timezone() );
@@ -277,7 +321,7 @@ final class EFC_Calendar {
 		} else {
 			$days = ! empty( $args['days'] ) ? max( 1, (int) $args['days'] ) : 90;
 			$end = $now + $days * 86400;
-			$all = self::range_query( $now, $end, $tax, 2000, 0, false, $args['search'] ?? '' );
+			$all = self::range_query( $now, $end, $tax, 2000, 0, false, $args['search'] ?? '', $args['kind'] ?? '' );
 			$filtered = array();
 			foreach ( $all as $id ) {
 				if ( (int) get_post_meta( $id, '_ef_end_ts', true ) >= $now ) {
@@ -291,10 +335,11 @@ final class EFC_Calendar {
 			if ( ! $found && ! empty( $args['show_recent'] ) ) {
 				$recent = array(
 					'post_type' => EFC_Post_Types::PTYPE, 'post_status' => 'publish',
-					'fields' => 'ids', 'numberposts' => 3, 'order' => 'DESC', 'orderby' => 'meta_value_num',
+					'has_password' => false, 'fields' => 'ids', 'numberposts' => 3, 'order' => 'DESC', 'orderby' => 'meta_value_num',
 					'meta_key' => '_ef_end_ts', 'meta_compare' => '<', 'meta_value' => $now, 'meta_type' => 'NUMERIC',
 					'tax_query' => $tax, 's' => $args['search'] ?? '',
 				);
+				self::restrict_kind( $recent, $args['kind'] ?? '' );
 				$paginated = get_posts( $recent );
 				if ( $paginated ) {
 					$title = __( 'Recent events', 'event-feed-calendar' );
@@ -313,18 +358,20 @@ final class EFC_Calendar {
 			$pagination = sprintf(
 				'<div class="efc-pagination">%s</div>',
 			 paginate_links( array(
-				'base'      => add_query_arg( 'efp', '%#%' ),
+				'base'      => add_query_arg( 'past' === $mode ? 'efpast' : 'efp', '%#%' ),
+				'add_fragment' => 'past' === $mode ? '#efc-past' : '',
 				'format'    => '',
 				'current'   => $page,
 				'total'     => $pages,
 				'type'      => 'plain',
 				'prev_text' => '&laquo;',
-				'next_text' => '&raquo;',
+				'next_text' => 'past' === $mode ? __( 'Show more', 'event-feed-calendar' ) : '&raquo;',
 			 ) )
 			);
 		}
 
 		return array(
+			'mode'       => $mode,
 			'title'      => $title,
 			'rows'       => $rows,
 			'found'      => $found,
@@ -341,36 +388,20 @@ final class EFC_Calendar {
 	public static function event_row( $post_id ) {
 		$post = get_post( $post_id );
 		$s  = (string) get_post_meta( $post_id, '_ef_start_local', true );
-		$e  = (string) get_post_meta( $post_id, '_ef_end_local', true );
 		$tz = (string) get_post_meta( $post_id, '_ef_tz', true );
-		$allday = '1' === get_post_meta( $post_id, '_ef_all_day', true );
-
-		$cats = wp_get_post_terms( $post_id, 'ef_event_cat' );
-		$cat_html = '';
-		if ( $cats && ! is_wp_error( $cats ) ) {
-			$links = array();
-			foreach ( $cats as $cat ) {
-				$links[] = '<a class="efc-chip" href="' . esc_url( get_term_link( $cat ) ) . '">' . esc_html( $cat->name ) . '</a>';
-			}
-			$cat_html = implode( ' ', $links );
-		}
-
-		$venue = '';
-		$venue_terms = wp_get_post_terms( $post_id, 'ef_venue' );
-		if ( $venue_terms && ! is_wp_error( $venue_terms ) ) {
-			$venue = $venue_terms[0]->name;
-			if ( $post && $post->post_title === $venue ) {
-				$venue = '';
-			}
-		}
-
+		$details = self::event_details( $post_id );
+		$venue = $details['venue']['name'] ?? '';
 		return array(
+			'photo'  => get_the_post_thumbnail_url( $post_id, 'medium' ) ?: get_post_meta( $post_id, '_ef_image', true ),
+			'day'    => self::format_dt( $s, $tz, 'j' ),
+			'month'  => self::format_dt( $s, $tz, 'M' ),
+			'links'  => $details,
 			'id'     => $post_id,
 			'title'  => $post ? $post->post_title : '',
 			'url'    => get_permalink( $post_id ),
-			'when'   => self::event_date_range_html( $post_id ),
-			'venue'  => $venue,
-			'cats'   => $cat_html,
+			'when'   => $details['when'],
+			'venue'  => $post && $post->post_title === $venue ? '' : $venue,
+			'cats'   => $details['cats'],
 			'excerpt' => $post ? get_the_excerpt( $post ) : '',
 		);
 	}
@@ -494,6 +525,11 @@ final class EFC_Calendar {
 			);
 		}
 
+		$details['facebook'] = '';
+		$source = $details['url'] . ' ' . get_post_field( 'post_content', $post_id, 'raw' );
+		if ( preg_match( '~https?://(?:www\.|m\.)?facebook\.com/events/(?:[^/\s]+/)?(\d+)(?=[/?#\s"\'<]|$)~i', $source, $match ) ) {
+			$details['facebook'] = 'https://www.facebook.com/events/' . $match[1] . '/';
+		}
 		return $details;
 	}
 
@@ -577,35 +613,20 @@ final class EFC_Calendar {
 	 * @param array $data From list_data().
 	 */
 	public static function list_markup( array $data ) {
-		?>
-		<div class="efc-list">
-			<?php if ( ! empty( $data['title'] ) ) : ?>
-				<h3 class="efc-list-title"><?php echo esc_html( $data['title'] ); ?></h3>
-			<?php endif; ?>
-			<?php if ( empty( $data['rows'] ) ) : ?>
-				<p class="efc-empty"><?php esc_html_e( 'No events found.', 'event-feed-calendar' ); ?></p>
-			<?php else : ?>
-				<ul>
-					<?php foreach ( $data['rows'] as $row ) : ?>
-						<li class="efc-row">
-							<div class="efc-row-when"><?php echo wp_kses_post( $row['when'] ); ?></div>
-							<div class="efc-row-main">
-								<a class="efc-row-title" href="<?php echo esc_url( $row['url'] ); ?>"><?php echo esc_html( $row['title'] ); ?></a>
-								<?php if ( $row['venue'] ) : ?>
-									<span class="efc-row-venue">@ <?php echo esc_html( $row['venue'] ); ?></span>
-								<?php endif; ?>
-								<?php echo wp_kses_post( $row['cats'] ); ?>
-								<?php if ( $row['excerpt'] ) : ?>
-									<div class="efc-row-excerpt"><?php echo esc_html( wp_trim_words( $row['excerpt'], 20 ) ); ?></div>
-								<?php endif; ?>
-							</div>
-						</li>
-					<?php endforeach; ?>
-				</ul>
-			<?php endif; ?>
-			<?php echo wp_kses_post( $data['pagination'] ); ?>
-		</div>
-		<?php
+		require EFC_PATH . 'templates/list.php';
+	}
+
+	public static function event_links( $details ) {
+		echo '<div class="efc-links">';
+		if ( $details['venue'] ) {
+			$venue = $details['venue'];
+			$query = $venue['address'] ?: $venue['name'];
+			printf( '<a href="%s">%s</a>', esc_url( 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode( $query ) ), esc_html__( 'Show map', 'event-feed-calendar' ) );
+		}
+		if ( $details['facebook'] ) {
+			printf( '<a href="%s" rel="nofollow">%s</a>', esc_url( $details['facebook'] ), esc_html__( 'View on Facebook', 'event-feed-calendar' ) );
+		}
+		printf( '<a class="efc-ical-link" href="%s">%s</a></div>', esc_url( $details['ical_url'] ), esc_html__( 'Add to calendar', 'event-feed-calendar' ) );
 	}
 
 	/**
@@ -640,12 +661,10 @@ final class EFC_Calendar {
 			<?php if ( $details['cats'] ) : ?>
 				<div class="efc-detail efc-cats"><strong><?php esc_html_e( 'Categories', 'event-feed-calendar' ); ?>:</strong> <?php echo wp_kses_post( $details['cats'] ); ?></div>
 			<?php endif; ?>
-			<?php if ( $details['url'] ) : ?>
+			<?php if ( $details['url'] && ! ( $details['facebook'] && false !== strpos( $details['url'], 'facebook.com/events/' ) ) ) : ?>
 				<div class="efc-detail efc-url"><strong><?php esc_html_e( 'Website', 'event-feed-calendar' ); ?>:</strong> <a href="<?php echo esc_url( $details['url'] ); ?>" rel="nofollow"><?php echo esc_html( $details['url'] ); ?></a></div>
 			<?php endif; ?>
-			<?php if ( ! empty( $details['ical_url'] ) ) : ?>
-				<div class="efc-detail efc-ical"><strong><?php esc_html_e( 'Add to calendar', 'event-feed-calendar' ); ?>:</strong> <a class="efc-ical-link" href="<?php echo esc_url( $details['ical_url'] ); ?>"><?php esc_html_e( 'Download .ics', 'event-feed-calendar' ); ?></a></div>
-			<?php endif; ?>
+			<?php self::event_links( $details ); ?>
 		</div>
 		<?php
 	}
@@ -655,71 +674,114 @@ final class EFC_Calendar {
 	 * Public endpoint for published events only.
 	 */
 	public static function event_ics() {
-		$id = isset( $_GET['event'] ) ? absint( $_GET['event'] ) : 0;
-		$post = $id ? get_post( $id ) : null;
-		if ( ! $post || EFC_Post_Types::PTYPE !== $post->post_type || 'publish' !== $post->post_status ) {
+		$id = absint( $_GET['event'] ?? 0 );
+		$body = $id ? self::calendar_ics( $id ) : '';
+		if ( '' === $body ) {
 			wp_die( 'Event not found.', 'Event Feed Calendar', array( 'response' => 404 ) );
 		}
+		nocache_headers();
+		header( 'Content-Type: text/calendar; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="event-' . $id . '.ics"' );
+		echo $body;
+		exit;
+	}
 
-		$s = (string) get_post_meta( $post->ID, '_ef_start_local', true );
-		$e = (string) get_post_meta( $post->ID, '_ef_end_local', true );
-		$tzid = (string) get_post_meta( $post->ID, '_ef_tz', true );
-		$allday = '1' === get_post_meta( $post->ID, '_ef_all_day', true );
-		if ( '' === $s ) {
-			wp_die( 'Event has no schedule.', 'Event Feed Calendar', array( 'response' => 404 ) );
+	public static function subscription_url() {
+		return get_option( 'permalink_structure' )
+			? trailingslashit( get_post_type_archive_link( EFC_Post_Types::PTYPE ) ) . 'calendar.ics'
+			: add_query_arg( 'efc_calendar_ics', 1, home_url( '/' ) );
+	}
+
+	// Handle the exact archive child path before WordPress resolves a single post or redirects.
+	public static function serve_subscription( $wp ) {
+		$path = trim( wp_make_link_relative( self::subscription_url() ), '/' );
+		$request = wp_parse_url( $_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH );
+		if ( get_option( 'permalink_structure' ) ? trim( (string) $request, '/' ) !== $path : '1' !== ( $_GET['efc_calendar_ics'] ?? '' ) ) {
+			return;
 		}
+		status_header( 200 );
+		nocache_headers();
+		header( 'Content-Type: text/calendar; charset=utf-8' );
+		header( 'Content-Disposition: inline; filename="calendar.ics"' );
+		if ( 'HEAD' !== $_SERVER['REQUEST_METHOD'] ) {
+			echo self::calendar_ics();
+		}
+		exit;
+	}
+
+	public static function advance_revision( $id ) {
+		// Two imports can change the same occurrence within one second.
+		update_post_meta( $id, '_ef_revision', max( time(), 1 + (int) get_post_meta( $id, '_ef_revision', true ) ) );
+	}
+
+	// A subscription is a complete snapshot. Withdrawn posts disappear on the next refresh.
+	public static function calendar_ics( $id = 0 ) {
+		$posts = $id ? array( get_post( $id ) ) : get_posts( array(
+			'post_type' => EFC_Post_Types::PTYPE, 'post_status' => 'publish', 'has_password' => false,
+			'numberposts' => -1, 'orderby' => 'ID', 'order' => 'ASC',
+		) );
+		$lines = array(
+			'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Event Feed Calendar//EN', 'CALSCALE:GREGORIAN',
+			'X-WR-CALNAME:' . self::ics_escape( wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ) ),
+		);
+		foreach ( $posts as $post ) {
+			if ( ! $post || EFC_Post_Types::PTYPE !== $post->post_type || 'publish' !== $post->post_status || '' !== $post->post_password ) {
+				continue;
+			}
+			$event = self::event_lines( $post );
+			if ( $event ) {
+				array_push( $lines, ...$event );
+			}
+		}
+		if ( $id && ! in_array( 'BEGIN:VEVENT', $lines, true ) ) {
+			return '';
+		}
+		$lines[] = 'END:VCALENDAR';
+		return implode( "\r\n", array_map( array( __CLASS__, 'ics_fold' ), $lines ) ) . "\r\n";
+	}
+
+	private static function event_lines( $post ) {
+		$id = $post->ID;
 		try {
-			$tz = '' !== $tzid ? new DateTimeZone( $tzid ) : wp_timezone();
+			$zone = get_post_meta( $id, '_ef_tz', true );
+			$tz = $zone ? new DateTimeZone( $zone ) : wp_timezone();
 		} catch ( Exception $ex ) {
 			$tz = wp_timezone();
 		}
-		$start = DateTimeImmutable::createFromFormat( 'Y-m-d H:i:s', $s, $tz );
-		$end = '' !== $e ? DateTimeImmutable::createFromFormat( 'Y-m-d H:i:s', $e, $tz ) : $start;
-		if ( ! $start || ! $end ) {
-			wp_die( 'Event has no valid schedule.', 'Event Feed Calendar', array( 'response' => 404 ) );
+		$start = DateTimeImmutable::createFromFormat( 'Y-m-d H:i:s', get_post_meta( $id, '_ef_start_local', true ), $tz );
+		$end = DateTimeImmutable::createFromFormat( 'Y-m-d H:i:s', get_post_meta( $id, '_ef_end_local', true ), $tz );
+		if ( ! $start ) {
+			return array();
 		}
-
-		$venue = '';
-		$terms = wp_get_post_terms( $post->ID, 'ef_venue' );
-		if ( $terms && ! is_wp_error( $terms ) ) {
-			$venue = $terms[0]->name;
-		}
-		$description = preg_replace( '/\s+/', ' ', wp_strip_all_tags( $post->post_content ) );
-
-		if ( $allday ) {
-			$dt_start = 'DTSTART;VALUE=DATE:' . $start->format( 'Ymd' );
-			$dt_end = 'DTEND;VALUE=DATE:' . $end->modify( '+1 day' )->format( 'Ymd' );
-		} else {
-			$utc = new DateTimeZone( 'UTC' );
-			$dt_start = 'DTSTART:' . $start->setTimezone( $utc )->format( 'Ymd\THis\Z' );
-			$dt_end = 'DTEND:' . $end->setTimezone( $utc )->format( 'Ymd\THis\Z' );
-		}
-
-		$uid = md5( home_url( '/' ) . '|' . $post->ID . '|' . $start->getTimestamp() );
+		$revision = max( (int) get_post_meta( $id, '_ef_revision', true ), (int) get_post_modified_time( 'U', true, $post ) );
+		$stamp = gmdate( 'Ymd\THis\Z', $revision );
 		$lines = array(
-			'BEGIN:VCALENDAR',
-			'VERSION:2.0',
-			'PRODID:-//Event Feed Calendar//EN',
-			'CALSCALE:GREGORIAN',
-			'METHOD:PUBLISH',
 			'BEGIN:VEVENT',
-			'UID:' . $uid,
-			$dt_start,
-			$dt_end,
-			'DTSTAMP:' . gmdate( 'Ymd\THis\Z' ),
-			'SUMMARY:' . self::ics_escape( $post->post_title ),
-			'DESCRIPTION:' . self::ics_escape( $description ),
-			'LOCATION:' . self::ics_escape( $venue ),
-			'URL:' . self::ics_escape( get_permalink( $post ) ),
-			'END:VEVENT',
-			'END:VCALENDAR',
+			'UID:' . md5( home_url( '/' ) . '|' . $id ) . '@' . wp_parse_url( home_url(), PHP_URL_HOST ),
+			'SEQUENCE:' . $revision,
+			'DTSTAMP:' . $stamp,
+			'LAST-MODIFIED:' . $stamp,
 		);
-
-		nocache_headers();
-		header( 'Content-Type: text/calendar; charset=utf-8' );
-		header( 'Content-Disposition: attachment; filename="event-' . $post->ID . '.ics"' );
-		echo implode( "\r\n", array_map( array( __CLASS__, 'ics_fold' ), $lines ) );
-		exit;
+		if ( '1' === get_post_meta( $id, '_ef_all_day', true ) ) {
+			$lines[] = 'DTSTART;VALUE=DATE:' . $start->format( 'Ymd' );
+			$lines[] = 'DTEND;VALUE=DATE:' . ( $end && $end >= $start ? $end : $start )->modify( '+1 day' )->format( 'Ymd' );
+		} else {
+			$lines[] = 'DTSTART:' . gmdate( 'Ymd\THis\Z', $start->getTimestamp() );
+			if ( $end && $end > $start ) {
+				$lines[] = 'DTEND:' . gmdate( 'Ymd\THis\Z', $end->getTimestamp() );
+			}
+		}
+		$terms = get_the_terms( $id, 'ef_venue' );
+		$lines[] = 'SUMMARY:' . self::ics_escape( wp_specialchars_decode( $post->post_title, ENT_QUOTES ) );
+		// Link back for full details. Never export raw post content, shortcodes or source settings.
+		$url = get_permalink( $post );
+		$lines[] = 'URL:' . $url;
+		$lines[] = 'DESCRIPTION:' . self::ics_escape( $url );
+		if ( $terms && ! is_wp_error( $terms ) ) {
+			$lines[] = 'LOCATION:' . self::ics_escape( $terms[0]->name );
+		}
+		$lines[] = 'END:VEVENT';
+		return $lines;
 	}
 
 	/**
@@ -747,21 +809,16 @@ final class EFC_Calendar {
 	 */
 	private static function ics_fold( $line ) {
 		$line = (string) $line;
-		if ( strlen( $line ) <= 74 ) {
-			return $line;
-		}
-		if ( ! function_exists( 'mb_substr' ) || ! function_exists( 'mb_strlen' ) ) {
-			return $line;
-		}
 		$out = '';
-		$pos = 0;
-		$len = mb_strlen( $line, 'UTF-8' );
-		while ( $pos < $len ) {
-			$chunk = mb_substr( $line, $pos, 70, 'UTF-8' );
-			$pos += 70;
-			$out .= ( '' === $out ? '' : "\r\n " ) . $chunk;
+		while ( strlen( $line ) > 75 ) {
+			$i = 75;
+			while ( ( ord( $line[ $i ] ) & 0xc0 ) === 0x80 ) {
+				$i--;
+			}
+			$out .= substr( $line, 0, $i ) . "\r\n";
+			$line = ' ' . substr( $line, $i );
 		}
-		return $out;
+		return $out . $line;
 	}
 
 	/**

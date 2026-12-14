@@ -14,6 +14,7 @@ final class EFC_Admin {
 	const SLUG = 'efc-settings';
 
 	public static function init() {
+		add_action( 'admin_notices', array( __CLASS__, 'import_notice' ) );
 		add_action( 'admin_menu', array( __CLASS__, 'admin_menu' ) );
 		add_action( 'admin_init', array( __CLASS__, 'maybe_save_settings' ) );
 		add_action( 'admin_init', array( __CLASS__, 'maybe_migrate_batch' ) );
@@ -31,6 +32,30 @@ final class EFC_Admin {
 		add_action( 'admin_post_efc_test_feed', array( __CLASS__, 'action_test_feed' ) );
 		add_action( 'admin_post_efc_upload_file', array( __CLASS__, 'action_upload_file' ) );
 		add_action( 'admin_post_efc_clear_log', array( __CLASS__, 'action_clear_log' ) );
+	}
+
+	public static function import_problem( $last, $interval ) {
+		return empty( $last['ok'] ) || ( $last['t'] ?? 0 ) < time() - max( 3600, 2 * $interval );
+	}
+
+	public static function import_notice() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		$state = get_option( EFC_Importer::OPT_STATE, array() );
+		$interval = EFC_Plugin::settings()['interval'];
+		foreach ( EFC_Plugin::get_feeds() as $feed ) {
+			$last = $state[ $feed['id'] ]['last'] ?? array();
+			$due = wp_next_scheduled( EFC_Plugin::CRON );
+			if ( ! $last && $due && $due > time() - 900 ) {
+				continue;
+			}
+			if ( self::import_problem( $last, $interval ) ) {
+				printf( '<div class="notice notice-warning"><p><a href="%s">%s</a></p></div>', esc_url( self::page_url() ),
+					esc_html__( 'Calendar import failed or is overdue. Check source status.', 'event-feed-calendar' ) );
+				break;
+			}
+		}
 	}
 
 	public static function page_url() {
@@ -70,6 +95,7 @@ final class EFC_Admin {
 			'horizon_months'   => max( 1, min( 36, (int) ( isset( $in['efc_horizon'] ) ? $in['efc_horizon'] : 12 ) ) ),
 			'category_default' => sanitize_text_field( wp_unslash( isset( $in['efc_category_default'] ) ? $in['efc_category_default'] : '' ) ),
 			'week_start'       => isset( $in['efc_week_start'] ) && '0' === $in['efc_week_start'] ? 0 : 1,
+			'club_dives'       => ! empty( $in['efc_club_dives'] ),
 			'archive_view'     => isset( $in['efc_archive_view'] ) && 'list' === $in['efc_archive_view'] ? 'list' : 'grid',
 			'list_per_page'    => max( 5, min( 200, (int) ( isset( $in['efc_list_per_page'] ) ? $in['efc_list_per_page'] : 25 ) ) ),
 			'events_slug'      => sanitize_title( wp_unslash( $in['efc_events_slug'] ?? '' ) ) ?: 'events',
@@ -823,6 +849,11 @@ final class EFC_Admin {
 								<option value="0" <?php selected( (int) $settings['week_start'], 0 ); ?>><?php esc_html_e( 'Sunday', 'event-feed-calendar' ); ?></option>
 							</select>
 						</td>
+					</tr>
+					<tr>
+						<th scope="row">Stavanger Dykkerklubb</th>
+						<td><label><input type="checkbox" name="efc_club_dives" id="efc_club_dives" value="1" <?php checked( $settings['club_dives'] ); ?> />
+							Vis aktivitetsfilter og faste klubbdykk onsdag kl. 18 og søndag kl. 11 med lenke til klubbens Facebook-gruppe.</label></td>
 					</tr>
 					<tr>
 						<th scope="row"><label for="efc_archive_view"><?php esc_html_e( 'Calendar page view', 'event-feed-calendar' ); ?></label></th>

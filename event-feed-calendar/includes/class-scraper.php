@@ -182,6 +182,13 @@ final class EFC_Scraper {
 		}
 
 		// Location: {"@type":"Place","name":...,"address":{...}|"..."}
+		$image = $ev['image'] ?? '';
+		if ( is_array( $image ) ) {
+			$image = $image[0] ?? $image;
+		}
+		if ( is_array( $image ) ) {
+			$image = $image['url'] ?? $image['contentUrl'] ?? '';
+		}
 		$location = '';
 		if ( isset( $ev['location'] ) ) {
 			$loc = $ev['location'];
@@ -237,6 +244,7 @@ final class EFC_Scraper {
 			'description_html' => null,
 			'location'         => $location,
 			'url'              => $url,
+			'image'            => is_string( $image ) && 0 === stripos( $image, 'https://' ) ? $image : '',
 			'geo'              => null,
 			'organizer'        => null,
 			'status'           => 'CONFIRMED',

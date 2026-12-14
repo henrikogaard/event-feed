@@ -89,3 +89,45 @@ msgstr "Steder"
 
 msgid "Organizers"
 msgstr "Arrangører"
+
+msgid "Past events"
+msgstr "Tidligere aktiviteter"
+
+msgid "Show more"
+msgstr "Vis flere"
+
+msgid "Show map"
+msgstr "Vis kart"
+
+msgid "View on Facebook"
+msgstr "Se på Facebook"
+
+msgid "Subscribe to calendar"
+msgstr "Abonner på kalenderen"
+
+msgid "Apple Calendar"
+msgstr "Apple Kalender"
+
+msgid "Google Calendar"
+msgstr "Google Kalender"
+
+msgid "New events and changes appear automatically when your calendar app refreshes. This can take several hours."
+msgstr "Nye aktiviteter og endringer vises automatisk når kalenderen din oppdateres. Det kan ta flere timer."
+
+msgid "Or copy the link and subscribe by URL. In Google Calendar, use Other calendars → From URL on a computer."
+msgstr "Du kan også kopiere lenken og abonnere via nettadresse. I Google Kalender på PC velger du Andre kalendere → Fra nettadresse."
+
+msgid "Calendar URL"
+msgstr "Kalenderlenke"
+
+msgid "Copy link"
+msgstr "Kopier lenke"
+
+msgid "Copied"
+msgstr "Lenken er kopiert."
+
+msgid "Copy the selected link manually."
+msgstr "Kopier den markerte lenken manuelt."
+
+msgid "Calendar import failed or is overdue. Check source status."
+msgstr "Kalenderimporten har feilet eller er forsinket. Sjekk status for kildene."

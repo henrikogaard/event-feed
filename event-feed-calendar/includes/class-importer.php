@@ -540,6 +540,7 @@ final class EFC_Importer {
 			$meta['_ef_start_local'] = $start_local;
 			$meta['_ef_end_local']   = $end_local;
 		}
+		$meta['_ef_image'] = esc_url_raw( $occ['image'] ?? '', array( 'https' ) );
 		$meta['_ef_url'] = esc_url_raw( $occ['url'] );
 		return $meta;
 	}
@@ -589,7 +590,7 @@ final class EFC_Importer {
 			$occ['location'],
 			$occ['url'],
 			$occ['organizer'] ? $occ['organizer']['email'] . '~' . $occ['organizer']['name'] : '',
-			(string) $category,
+			(string) $category . ( empty( $occ['image'] ) ? '' : '|' . $occ['image'] ),
 		) ) );
 	}
 
@@ -718,6 +719,7 @@ final class EFC_Importer {
 			// transient fetch failure; only refresh the run stamp.
 			$posts = $state[ $feed_id ]['posts'];
 		}
+		$last['t'] = time();
 		$state[ $feed_id ] = array( 'posts' => $posts, 'last' => $last );
 		update_option( self::OPT_STATE, $state );
 	}

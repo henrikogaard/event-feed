@@ -89,4 +89,43 @@ $copy = $map[ $originals[50] ];
 verify_calendar( get_post_field( 'post_name', $copy ) === get_post_field( 'post_name', $originals[50] ), 'event slug preserved' );
 $recent = EFC_Calendar::list_data( array( 'show_recent' => true, 'search' => 'Sunday dive' ) );
 verify_calendar( 3 === count( $recent['rows'] ), 'three recent results when no upcoming matches' );
+$archive = EFC_Calendar::list_data( array( 'mode' => 'past', 'per_page' => 3, 'search' => 'Sunday dive' ) );
+verify_calendar( 3 === count( $archive['rows'] ) && $archive['found'] >= 51 && $archive['pagination'], 'past events have independent navigation' );
+$label = uniqid( 'club' );
+$ics = "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:$label\nDTSTART:{$start}T120000Z\nDTEND:{$start}T140000Z\nSUMMARY:Søndagsdykk $label\nLOCATION:Stavanger\nIMAGE;VALUE=URI:https://example.org/dive.jpg\nURL:https://www.facebook.com/events/1234/\nEND:VEVENT\nEND:VCALENDAR";
+EFC_Importer::import_content( $ics, $label, '', $settings );
+$state = get_option( EFC_Importer::OPT_STATE );
+$event = reset( $state[ $label ]['posts'] );
+verify_calendar( 'https://example.org/dive.jpg' === get_post_meta( $event, '_ef_image', true ), 'ICS cover saved' );
+if ( ! method_exists( 'EFC_Calendar', 'calendar_ics' ) ) {
+	verify_calendar( false, 'public subscription' );
+	exit( 1 );
+}
+$first = EFC_Calendar::calendar_ics( $event );
+preg_match( '/^UID:(.+)$/m', $first, $uid );
+preg_match( '/SEQUENCE:(\d+)/', $first, $sequence );
+EFC_Importer::import_content( str_replace( '120000Z', '130000Z', $ics ), $label, '', $settings );
+$updated = EFC_Calendar::calendar_ics( $event );
+preg_match( '/SEQUENCE:(\d+)/', $updated, $revision );
+verify_calendar( isset( $uid[0] ) && false !== strpos( $updated, $uid[0] ) && false !== strpos( $updated, 'T130000Z' ) && $revision[1] > $sequence[1], 'reschedule keeps UID and advances revision' );
+$matches = EFC_Calendar::list_data( array( 'search' => $label, 'kind' => 'dives' ) );
+$miss = EFC_Calendar::list_data( array( 'search' => $label, 'kind' => 'courses' ) );
+verify_calendar( 1 === $matches['found'] && ! $miss['found'], 'dive filters work with unclassified legacy titles' );
+ob_start();
+EFC_Calendar::list_markup( $matches );
+$markup = ob_get_clean();
+foreach ( array( 'google.com/maps', 'facebook.com/events/1234', 'efc_event_ics', 'dive.jpg' ) as $needle ) {
+	verify_calendar( false !== strpos( $markup, $needle ), "card includes $needle" );
+}
+$manual = wp_insert_post( array(
+	'post_type' => 'ef_event', 'post_status' => 'publish', 'post_title' => $label . str_repeat( 'ø', 85 ),
+	'meta_input' => array( '_ef_start_local' => '2027-01-15 00:00:00', '_ef_end_local' => '2027-01-16 23:59:59', '_ef_all_day' => '1' ),
+) );
+$full = EFC_Calendar::calendar_ics();
+verify_calendar( false !== strpos( $full, 'DTEND;VALUE=DATE:20270117' ) && false !== strpos( $full, $uid[0] ), 'manual all-day event with exclusive end alongside import' );
+verify_calendar( max( array_map( 'strlen', explode( "\r\n", $full ) ) ) <= 75 && preg_match( '//u', $full ) && "END:VCALENDAR\r\n" === substr( $full, -15 ), 'UTF-8 folding and final CRLF' );
+wp_update_post( array( 'ID' => $manual, 'post_password' => 'test' ) );
+EFC_Importer::import_content( "BEGIN:VCALENDAR\nVERSION:2.0\nEND:VCALENDAR", $label, '', $settings );
+verify_calendar( '' === EFC_Calendar::calendar_ics( $manual ) && '' === EFC_Calendar::calendar_ics( $event ) && false === strpos( EFC_Calendar::calendar_ics(), $label ), 'removed and protected events disappear from both exports' );
+verify_calendar( EFC_Admin::import_problem( array( 'ok' => false ), 1800 ) && EFC_Admin::import_problem( array( 'ok' => true, 't' => time() - 7200 ), 1800 ) && ! EFC_Admin::import_problem( array( 'ok' => true, 't' => time() ), 1800 ), 'warn only for failed or overdue runs' );
 exit( empty( $GLOBALS['failed'] ) ? 0 : 1 );

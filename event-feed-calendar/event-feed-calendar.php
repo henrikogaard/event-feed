@@ -79,6 +79,7 @@ final class EFC_Plugin {
 			'week_start'       => 1,
 			'archive_view'     => 'grid',
 			'list_per_page'    => 25,
+			'club_dives'       => false,
 			'events_slug'      => 'events',
 			'single_slug'      => '',
 		);

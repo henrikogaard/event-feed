@@ -110,7 +110,26 @@ and add `define( 'DISABLE_WP_CRON', true );` in `wp-config.php` if you like.
   organizers (venues/organizers carry address/email/geo as term meta).
 - Front end: month grid (`/events/`), day lists, upcoming list, single event
   pages, keyword and date search, category/venue/organizer archives.
-  The list shows the last three events when no upcoming events match.
+  Upcoming events and the paginated archive are separate. The legacy
+  shortcode still shows three recent events if there are no upcoming events.
+- Subscribe from the archive using Apple Calendar, Google Calendar, Outlook
+  or a copied HTTPS link. The full feed lives at the archive path plus
+  `calendar.ics` (plain permalinks use `/?efc_calendar_ics=1`). Keep the
+  archive slug stable after sharing the URL. The feed includes past and
+  upcoming public scheduled posts, including manually added events. Each
+  entry links back to WordPress for details. It never hands out import URLs.
+  Edits keep the same post-based UID. Withdrawn posts drop out of the next
+  snapshot. Refresh and removal times depend on the subscribing app.
+  The individual event download is a one-time copy.
+- Cards use the featured image first, then an HTTPS cover supplied by the
+  source (including ICS IMAGE or an image ATTACH), then the date. External
+  covers are loaded directly by visitors' browsers.
+- Enable Stavanger Dykkerklubb in Feeds & Import to show the normal dive
+  times and the club's Facebook group. These are reminders only. The five
+  activity filters match Norwegian titles and category names without
+  changing posts. Classify ambiguous events by adding a matching category.
+- Administrators see a warning after a failed import or when the most
+  recent run is older than two intervals (at least one hour).
 - Shortcodes: `[event_calendar month="2026-12" cat="slug"]`,
   `[event_list limit="10" days="60" cat="slug"]`. A legacy `[eventlist]`
   tag is supported when no other plugin has registered it.

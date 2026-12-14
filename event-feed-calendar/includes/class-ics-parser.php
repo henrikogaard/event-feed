@@ -622,6 +622,17 @@ final class EFC_ICS_Parser {
 		if ( isset( $first['URL'] ) ) {
 			$ev['url'] = trim( $first['URL']['value'] );
 		}
+		$ev['image'] = '';
+		foreach ( array( 'IMAGE', 'ATTACH' ) as $prop ) {
+			$field = $first[ $prop ] ?? array();
+			if ( 'ATTACH' === $prop && 0 !== stripos( $field['params']['FMTTYPE'] ?? '', 'image/' ) ) {
+				continue;
+			}
+			if ( preg_match( '#^https://#i', $field['value'] ?? '' ) ) {
+				$ev['image'] = trim( $field['value'] );
+				break;
+			}
+		}
 		if ( isset( $first['GEO'] ) ) {
 			$parts = explode( ';', trim( $first['GEO']['value'] ) );
 			if ( 2 === count( $parts ) && is_numeric( $parts[0] ) && is_numeric( $parts[1] ) ) {
@@ -1046,6 +1057,7 @@ final class EFC_ICS_Parser {
 			'description_html' => $src['description_html'],
 			'location'         => $src['location'],
 			'url'              => $src['url'],
+			'image'            => $src['image'] ?? '',
 			'geo'              => $src['geo'],
 			'organizer'        => $src['organizer'],
 			'status'           => $src['status'],
