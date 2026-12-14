@@ -76,6 +76,20 @@ $archive = hub_render( 'archive' );
 hub_check( false !== strpos( $archive, 'efc-feature' ) && false !== strpos( $archive, 'data-points=' ) && false !== strpos( $archive, 'Følg aktiviteter' ) && false !== strpos( $archive, 'name="frequency"' ), 'featured event, map and follow panel' );
 hub_check( false === strpos( $archive . $single, 'visitor@example.test' ), 'private guest email kept out of public markup' );
 hub_check( false !== strpos( $archive, 'efc-channels' ) && false !== strpos( $archive, '<select name="efkind"' ), 'compact follow menu and activity picker' );
+// GET submissions discard the action's query, so both forms must carry the archive route.
+foreach ( array( 'post_type' => 'ef_event', 'ef_event_cat' => 'open-water' ) as $key => $value ) {
+	$route = static function () use ( $key, $value ) {
+		return add_query_arg( $key, $value, home_url( '/' ) );
+	};
+	add_filter( 'post_type_archive_link', $route );
+	$plain = hub_render( 'archive' );
+	remove_filter( 'post_type_archive_link', $route );
+	foreach ( array( 'efc-search', 'efc-kinds' ) as $form ) {
+		preg_match( '~<form class="' . $form . '".*?</form>~s', $plain, $match );
+		$field = 'type="hidden" name="' . $key . '" value="' . $value . '"';
+		hub_check( 1 === substr_count( $match[0] ?? '', $field ), "$form preserves $key on plain permalinks" );
+	}
+}
 $guest = array( 'event' => $id, 'efc_email' => 'visitor@example.test' );
 hub_post( 'rsvp', $guest );
 $confirm = token_for( 'attend' );

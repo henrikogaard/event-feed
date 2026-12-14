@@ -1,8 +1,14 @@
-<?php if ( ! defined( 'ABSPATH' ) ) exit; ?>
+<?php
+if ( ! defined( 'ABSPATH' ) ) exit;
+$efc_action = EFC_Calendar::archive_url();
+// Browsers replace the query string on GET submission, including plain permalink routes.
+wp_parse_str( (string) wp_parse_url( $efc_action, PHP_URL_QUERY ), $efc_route );
+$efc_route = array_diff_key( array_filter( $efc_route, 'is_string' ), array_flip( array( 'efview', 'efkind', 'efq', 'efday', 'efm', 'efp', 'efpast' ) ) );
+?>
 <div class="efc-toolbar">
 	<?php if ( $efc_kinds ) : ?>
-		<form class="efc-kinds" method="get" action="<?php echo esc_url( EFC_Calendar::archive_url() ); ?>">
-			<?php foreach ( array( 'efview' => $efc_view, 'efq' => $efc_search, 'efday' => $efc_day, 'efm' => isset( $_GET['efm'] ) ? $efc_ym : '' ) as $efc_name => $efc_value ) :
+		<form class="efc-kinds" method="get" action="<?php echo esc_url( $efc_action ); ?>">
+			<?php foreach ( $efc_route + array( 'efview' => $efc_view, 'efq' => $efc_search, 'efday' => $efc_day, 'efm' => isset( $_GET['efm'] ) ? $efc_ym : '' ) as $efc_name => $efc_value ) :
 				if ( '' === $efc_value ) continue; ?>
 				<input type="hidden" name="<?php echo esc_attr( $efc_name ); ?>" value="<?php echo esc_attr( $efc_value ); ?>">
 			<?php endforeach; ?>
@@ -28,7 +34,10 @@
 	</div>
 	<details class="efc-find" <?php if ( '' !== $efc_search || $efc_day ) echo 'open'; ?>>
 		<summary aria-label="<?php esc_attr_e( 'Search events', 'event-feed-calendar' ); ?>"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></summary>
-		<form class="efc-search" action="<?php echo esc_url( EFC_Calendar::archive_url() ); ?>" method="get">
+		<form class="efc-search" action="<?php echo esc_url( $efc_action ); ?>" method="get">
+			<?php foreach ( $efc_route as $efc_name => $efc_value ) : ?>
+				<input type="hidden" name="<?php echo esc_attr( $efc_name ); ?>" value="<?php echo esc_attr( $efc_value ); ?>">
+			<?php endforeach; ?>
 			<input type="hidden" name="efview" value="list">
 			<input type="hidden" name="efkind" value="<?php echo esc_attr( $efc_kind ); ?>">
 			<input type="search" name="efq" aria-label="<?php esc_attr_e( 'Search events', 'event-feed-calendar' ); ?>" placeholder="<?php esc_attr_e( 'Search events', 'event-feed-calendar' ); ?>" value="<?php echo esc_attr( $efc_search ); ?>">
