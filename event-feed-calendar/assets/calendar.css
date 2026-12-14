@@ -531,7 +531,7 @@ section.efc-list { padding: 0; margin: 0; }
 .efc-find > summary::-webkit-details-marker, .efc-row summary::-webkit-details-marker { display: none; }
 .efc-wrap :focus-visible, .efc-single :focus-visible { outline: 3px solid #217aca; outline-offset: 3px; }
 .efc-quiet { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 14px 0; border-block: 1px solid #dce6ed; font-size: 15px; color: #48647a; }
-.efc-notify svg, .efc-quiet > span svg { vertical-align: -3px; margin-right: 6px; color: #1059af; }
+.efc-notify svg, .efc-quiet > span svg { display: inline-block; vertical-align: -3px; margin-right: 6px; color: #1059af; }
 .efc-notify { color: #1059af; font-weight: 600; white-space: nowrap; }
 .efc-wrap .efc-list-title { display: flex; justify-content: space-between; align-items: center; font-size: 23px; margin: 24px 0 4px; }
 .efc-list-title small { font-weight: 400; font-size: 14px; color: #48647a; letter-spacing: normal; }
