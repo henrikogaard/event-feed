@@ -20,9 +20,8 @@ Choose ONE:
 
 1. WordPress admin → Plugins → Add New → Upload Plugin → pick the zip →
    Activate.
-2. (Feed Calendar only) If The Events Calendar was active, deactivate it
-   first only if the "events" URL slug collides, or change the slug under
-   Events → Feeds & Import. Then run the migration *before* deactivating.
+2. For a replacement, keep The Events Calendar active during migration.
+   Start with an unused archive slug, then follow the migration steps below.
 
 ## Google Calendar setup (works with both plugins)
 
@@ -33,8 +32,8 @@ Choose ONE:
    - one source per line;
    - optional category prefix: `Concerts :: https://.../basic.ics`
    - `webcal://` links are converted automatically.
-4. Use "Test source" to preview, "Run now" to import once, then Save (the
-   schedule starts on save).
+4. Preview the source, save the settings to start the schedule, then use
+   "Run now". The manual run reads saved sources only.
 
 ## Source types (Event Feed Calendar v1.1+)
 
@@ -68,10 +67,10 @@ html https://example.com/list {"item":".event","title":"h3 a","start":".start@da
   `selector@attr` suffix reads an attribute (e.g. `.start@datetime` for
   `<time datetime="...">`). All-day date-only values use exclusive ends.
 
-Dedup: scraped events are keyed by source + title + start, so a changed
-date creates a new event and drafts the old one. Events that leave a
-scraped page follow the same removal behavior as ICS sources (draft by
-default).
+Website events without stable IDs may be replaced when their title or
+date changes. Facebook events with an ID can follow a moved start time.
+An incomplete scrape keeps unseen events. A complete source uses the
+configured removal policy (draft by default).
 
 ## What the importer handles
 
@@ -110,9 +109,11 @@ and add `define( 'DISABLE_WP_CRON', true );` in `wp-config.php` if you like.
 - Custom post type `ef_event`, taxonomies: event categories, venues,
   organizers (venues/organizers carry address/email/geo as term meta).
 - Front end: month grid (`/events/`), day lists, upcoming list, single event
-  pages, category/venue/organizer archives.
+  pages, keyword and date search, category/venue/organizer archives.
+  The list shows the last three events when no upcoming events match.
 - Shortcodes: `[event_calendar month="2026-12" cat="slug"]`,
-  `[event_list limit="10" days="60" cat="slug"]`.
+  `[event_list limit="10" days="60" cat="slug"]`. A legacy `[eventlist]`
+  tag is supported when no other plugin has registered it.
 - Widget: "Upcoming Events (Event Feed Calendar)".
 - Manual events: Events → Add Event (meta box with dates/times/all-day/URL).
 - Admin columns sortable by start/end date; per-feed status table; log.
@@ -122,9 +123,18 @@ and add `define( 'DISABLE_WP_CRON', true );` in `wp-config.php` if you like.
 
 ### Migrating from The Events Calendar
 
-Events → Feeds & Import → "Copy events now". Copies events, venues,
-organizers and categories in batches of 50 (runs in the browser, resumable).
-Nothing in TEC is modified or deleted; deactivating TEC afterwards is safe.
+1. Back up WordPress. In Events → Feeds & Import choose "Copy events now".
+   Keep the browser open through the batches of 50. Verify the copied and
+   skipped counts against the originals. Ignored events are excluded.
+2. Preview an existing scheduled iCalendar source. Select it again under
+   Sources, choose the desired interval and save. Run twice to verify that
+   unchanged events stay unchanged. Check the next scheduled import.
+3. Verify the temporary archive, then set the archive and optional single
+   event slugs to the old paths. Deactivate The Events Calendar and check
+   the menu, old event links, list, month, day and downloads while signed out.
+4. To roll back, deactivate Event Feed Calendar and reactivate The Events
+   Calendar. Refresh permalinks if needed. The original records are preserved.
+   Changes made in the replacement do not sync back to the originals.
 
 Limitation: recurring series created with TEC's own recurrence editor
 migrate as single events on their first occurrence. If your recurring events
@@ -136,16 +146,23 @@ will then be expanded properly.
 Pure-PHP logic is CLI-tested in `tests/` (no WordPress needed):
 
 ```
-php tests/parser-test.php   # 116 checks: RFC 5545 parser, recurrence, tz, overrides
+php tests/parser-test.php   # 120 checks: RFC 5545 parser, recurrence, tz, overrides
 php tests/grid-test.php     # 31 checks: month grid bucketing math
 php tests/scraper-test.php  # 70 checks: CSS selectors, date parsing, JSON-LD, Facebook extraction
 ```
 
-All suites pass (PHP 8.2). The WordPress-facing layers (post writes, admin
-screens, templates, live network fetches against Facebook or event sites)
-follow documented WP/TEC conventions but were not executed against a live
-WordPress install or live Facebook in this environment - run "Test source"
-+ "Run now" on staging first.
+The integration suite writes synthetic posts, options and cron entries.
+Run it only on a disposable WordPress installation with both repository
+plugins active and The Events Calendar absent. It registers a test post
+type for the legacy records.
+
+```sh
+EFC_TEST_WP=/path/to/disposable/wordpress php tests/wordpress-test.php
+```
+
+It checks event updates, interrupted imports, migration across batches,
+schedule recovery, translation, shortcodes and Oslo daylight saving time.
+Use the migration checks above to verify the real theme and feed separately.
 
 ## Uninstalling
 

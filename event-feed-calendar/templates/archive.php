@@ -12,14 +12,26 @@ $efc_settings = EFC_Plugin::settings();
 $efc_view = isset( $_GET['efview'] ) && in_array( $_GET['efview'], array( 'grid', 'list' ), true )
 	? $_GET['efview']
 	: $efc_settings['archive_view'];
-$efc_ym = isset( $_GET['efm'] ) && preg_match( '/^20\d{2}-(0[1-9]|1[0-2])$/', $_GET['efm'] )
+$efc_ym = isset( $_GET['efm'] ) && is_string( $_GET['efm'] ) && preg_match( '/^20\d{2}-(0[1-9]|1[0-2])$/', $_GET['efm'] )
 	? $_GET['efm']
 	: ( new DateTimeImmutable( 'now', wp_timezone() ) )->format( 'Y-m' );
-$efc_day = isset( $_GET['efday'] ) && preg_match( '/^20\d{2}-\d{2}-\d{2}$/', $_GET['efday'] )
+$efc_day = isset( $_GET['efday'] ) && EFC_Calendar::day_range_ts( $_GET['efday'] )
 	? $_GET['efday']
 	: '';
 $efc_page = isset( $_GET['efp'] ) ? max( 1, (int) $_GET['efp'] ) : 1;
 $efc_base = EFC_Calendar::archive_url();
+$efc_legacy = get_query_var( 'efc_legacy_view' );
+if ( $efc_legacy && ! isset( $_GET['efview'] ) ) {
+	$efc_view = 'maned' === $efc_legacy ? 'grid' : 'list';
+	if ( 'i-dag' === $efc_legacy ) {
+		$efc_day = wp_date( 'Y-m-d' );
+	}
+}
+$efc_search = sanitize_text_field( wp_unslash( $_GET['efq'] ?? '' ) );
+if ( '' !== $efc_search ) {
+	$efc_base = add_query_arg( 'efq', rawurlencode( $efc_search ), $efc_base );
+}
+$efc_organizer = '';
 
 $efc_cat = '';
 $efc_venue = '';
@@ -30,22 +42,34 @@ if ( is_tax() ) {
 			$efc_cat = $efc_term->slug;
 		} elseif ( 'ef_venue' === $efc_term->taxonomy ) {
 			$efc_venue = $efc_term->slug;
+		} elseif ( 'ef_organizer' === $efc_term->taxonomy ) {
+			$efc_organizer = $efc_term->slug;
 		}
 	}
 }
 
 get_header();
 ?>
-<div class="efc-wrap">
+<main class="efc-wrap" id="site-content">
+	<h1><?php echo is_tax() ? esc_html( single_term_title( '', false ) ) : esc_html__( 'Events', 'event-feed-calendar' ); ?></h1>
+	<form class="efc-search" action="<?php echo esc_url( EFC_Calendar::archive_url() ); ?>" method="get">
+		<input type="hidden" name="efview" value="list" />
+		<input type="search" name="efq" aria-label="<?php esc_attr_e( 'Search events', 'event-feed-calendar' ); ?>" placeholder="<?php esc_attr_e( 'Search events', 'event-feed-calendar' ); ?>" value="<?php echo esc_attr( $efc_search ); ?>" />
+		<input type="date" name="efday" aria-label="<?php esc_attr_e( 'Date', 'event-feed-calendar' ); ?>" value="<?php echo esc_attr( $efc_day ); ?>" />
+		<button type="submit"><?php esc_html_e( 'Search', 'event-feed-calendar' ); ?></button>
+	</form>
 	<div class="efc-viewswitch">
 		<a class="<?php echo 'grid' === $efc_view ? 'active' : ''; ?>" href="<?php echo esc_url( add_query_arg( 'efview', 'grid', $efc_base ) ); ?>"><?php esc_html_e( 'Calendar', 'event-feed-calendar' ); ?></a>
-		<a class="<?php echo 'list' === $efc_view ? 'active' : ''; ?>" href="<?php echo esc_url( add_query_arg( 'efview', 'list', $efc_base ) ); ?>"><?php esc_html_e( 'Upcoming', 'event-feed-calendar' ); ?></a>
+		<a class="<?php echo 'list' === $efc_view && ! $efc_day ? 'active' : ''; ?>" href="<?php echo esc_url( add_query_arg( 'efview', 'list', $efc_base ) ); ?>"><?php esc_html_e( 'Upcoming', 'event-feed-calendar' ); ?></a>
+		<a class="<?php echo $efc_day ? 'active' : ''; ?>" href="<?php echo esc_url( add_query_arg( array( 'efview' => 'list', 'efday' => wp_date( 'Y-m-d' ) ), $efc_base ) ); ?>"><?php esc_html_e( 'Today', 'event-feed-calendar' ); ?></a>
 	</div>
 	<?php
 	if ( 'grid' === $efc_view ) {
 		$efc_data = EFC_Calendar::month_data( $efc_ym, array(
 			'cat'      => $efc_cat,
 			'venue'    => $efc_venue,
+			'organizer' => $efc_organizer,
+			'search'    => $efc_search,
 			'base_url' => $efc_base,
 		) );
 		if ( $efc_data ) {
@@ -64,8 +88,12 @@ get_header();
 			'ym'       => $efc_ym,
 			'ymd'      => $efc_day,
 			'page'     => $efc_page,
+			'days'     => 366 * 3,
+			'show_recent' => true,
 			'cat'      => $efc_cat,
 			'venue'    => $efc_venue,
+			'organizer' => $efc_organizer,
+			'search'    => $efc_search,
 			'base_url' => $efc_base,
 		) );
 		EFC_Calendar::list_markup( $efc_data );
@@ -74,6 +102,6 @@ get_header();
 		}
 	}
 	?>
-</div>
+</main>
 <?php
 get_footer();

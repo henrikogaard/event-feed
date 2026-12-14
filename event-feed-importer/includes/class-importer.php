@@ -34,7 +34,7 @@ final class EFI_Importer {
 			);
 			$resp = self::fetch( $feed['url'] );
 			if ( is_wp_error( $resp ) ) {
-				self::log( 'Feed failed (' . $feed['url'] . '): ' . $resp->get_error_message(), 'error' );
+				self::log( 'Feed failed (' . $feed['id'] . '): ' . $resp->get_error_message(), 'error' );
 				$report['summary'] = array( 'ok' => 0, 'error' => $resp->get_error_message() );
 				self::save_feed_state( $feed['id'], array(), $report['summary'], true );
 				$reports[] = $report;
@@ -44,14 +44,14 @@ final class EFI_Importer {
 			$body = (string) wp_remote_retrieve_body( $resp );
 			if ( 200 !== $code ) {
 				$msg = 'HTTP ' . $code . ' fetching feed.';
-				self::log( 'Feed failed (' . $feed['url'] . '): ' . $msg, 'error' );
+				self::log( 'Feed failed (' . $feed['id'] . '): ' . $msg, 'error' );
 				$report['summary'] = array( 'ok' => 0, 'error' => $msg );
 				self::save_feed_state( $feed['id'], array(), $report['summary'], true );
 				$reports[] = $report;
 				continue;
 			}
 			if ( '' === trim( $body ) ) {
-				self::log( 'Feed returned an empty body (' . $feed['url'] . ').', 'error' );
+				self::log( 'Feed returned an empty body (' . $feed['id'] . ').', 'error' );
 				$report['summary'] = array( 'ok' => 0, 'error' => 'Empty response body.' );
 				self::save_feed_state( $feed['id'], array(), $report['summary'], true );
 				$reports[] = $report;
@@ -142,13 +142,19 @@ final class EFI_Importer {
 			}
 		}
 		$summary['total'] = $total;
+		if ( $summary['errors'] ) {
+			$summary['ok'] = 0;
+			$summary['error'] = 'Some events could not be saved. No missing events were removed.';
+			$sweep = false;
+		}
 
 		// Sweep: registry keys inside the emission window that were not
 		// seen in this run correspond to events that left the feed.
 		$win_s = $window_start->getTimestamp();
 		$win_e = $window_end->getTimestamp();
+		$active_ids = array_flip( $seen );
 		foreach ( $registry as $key => $post_id ) {
-			if ( isset( $seen[ $key ] ) ) {
+			if ( isset( $seen[ $key ] ) || isset( $active_ids[ $post_id ] ) ) {
 				continue;
 			}
 			if ( ! $sweep ) {
@@ -228,6 +234,7 @@ final class EFI_Importer {
 			if ( isset( $registry[ $occ['key'] ] ) ) {
 				$post_id = (int) $registry[ $occ['key'] ];
 				if ( self::remove_post( $post_id, $settings['removal'] ) ) {
+					unset( $registry[ $occ['key'] ] );
 					self::log( 'Removed cancelled event "' . $occ['summary'] . '".', 'info' );
 					return 'removed';
 				}
@@ -248,14 +255,14 @@ final class EFI_Importer {
 		if ( ! $existing ) {
 			$existing = self::find_by_key( $full_key );
 		}
-		if ( ! $existing ) {
-			$existing = self::find_series_single( $occ['series'] );
+		if ( ! $existing && ! empty( $occ['standalone'] ) ) {
+			$existing = self::find_series_single( $occ['series'], $feed_id );
 		}
 
 		$hash = self::occurrence_hash( $occ, $category );
 		if ( $existing ) {
 			$seen[ $occ['key'] ] = $existing;
-			if ( get_post_meta( $existing, '_efi_hash', true ) === $hash ) {
+			if ( get_post_meta( $existing, '_efi_hash', true ) === $hash && ! get_post_meta( $existing, '_efi_removed_status', true ) ) {
 				return 'skipped';
 			}
 			$post_id = self::write_post( $existing, $occ, $feed_id, $category, $settings, $hash );
@@ -294,6 +301,10 @@ final class EFI_Importer {
 		if ( $post_id ) {
 			$args['ID'] = $post_id;
 			unset( $args['post_status'] );
+			$previous = get_post_meta( $post_id, '_efi_removed_status', true );
+			if ( $previous && 'draft' === get_post_status( $post_id ) ) {
+				$args['post_status'] = $previous;
+			}
 		} else {
 			$author = get_current_user_id();
 			if ( ! $author ) {
@@ -303,12 +314,13 @@ final class EFI_Importer {
 			$args['post_author'] = $author;
 		}
 
-		$post_id = wp_insert_post( wp_slash( $args ), true );
+		$post_id = $post_id ? wp_update_post( wp_slash( $args ), true ) : wp_insert_post( wp_slash( $args ), true );
 		if ( is_wp_error( $post_id ) || ! $post_id ) {
 			self::log( 'Could not save event "' . $occ['summary'] . '": ' . ( is_wp_error( $post_id ) ? $post_id->get_error_message() : 'unknown error' ), 'error' );
 			return 0;
 		}
 		$post_id = (int) $post_id;
+		delete_post_meta( $post_id, '_efi_removed_status' );
 
 		foreach ( self::event_meta( $occ ) as $k => $v ) {
 			update_post_meta( $post_id, $k, $v );
@@ -452,13 +464,12 @@ final class EFI_Importer {
 
 	/**
 	 * Series-level fallback: when exactly one post exists for a UID, the
-	 * occurrence belongs to it (handles moved single events and feed URL
-	 * changes). Multiple posts mean a recurring series - no adoption.
+	 * occurrence belongs to it (handles moved single events in this feed). Multiple posts mean a recurring series - no adoption.
 	 *
 	 * @param string $series
 	 * @return int
 	 */
-	private static function find_series_single( $series ) {
+	private static function find_series_single( $series, $feed_id ) {
 		if ( array_key_exists( $series, self::$series_cache ) ) {
 			return self::$series_cache[ $series ];
 		}
@@ -475,6 +486,9 @@ final class EFI_Importer {
 			'suppress_filters'       => true,
 		) );
 		$found = ( 1 === count( $posts ) ) ? (int) $posts[0] : 0;
+		if ( $found && get_post_meta( $found, '_efi_feed', true ) !== $feed_id ) {
+			$found = 0;
+		}
 		self::$series_cache[ $series ] = $found;
 		return $found;
 	}
@@ -550,9 +564,12 @@ final class EFI_Importer {
 		if ( ! $post || 'tribe_events' !== $post->post_type || 'trash' === $post->post_status ) {
 			return false;
 		}
-		if ( 'draft' === $mode ) {
-			$post_id = wp_update_post( array( 'ID' => $post_id, 'post_status' => 'draft' ), true );
-			return ! is_wp_error( $post_id );
+		if ( 'draft' === $mode && 'draft' !== $post->post_status ) {
+			$result = wp_update_post( array( 'ID' => $post_id, 'post_status' => 'draft' ), true );
+			if ( ! is_wp_error( $result ) && $result ) {
+				update_post_meta( $post_id, '_efi_removed_status', $post->post_status );
+				return true;
+			}
 		}
 		if ( 'trash' === $mode ) {
 			return (bool) wp_trash_post( $post_id );

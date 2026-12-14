@@ -279,10 +279,15 @@ function run_parser_suite( $class ) {
 	check( 'CRLF input parses identically', 513 === count( $res_crlf['occurrences'] ) );
 
 	$res_empty = $class::parse( '', $opts );
-	check( 'empty input ok', null === $res_empty['error'] && 0 === count( $res_empty['occurrences'] ) );
+	check( 'empty input rejected', null !== $res_empty['error'] && 0 === count( $res_empty['occurrences'] ) );
 
 	$not_ics = $class::parse( "random text\nnot a calendar", $opts );
-	check( 'non-ICS input does not fatal', null === $not_ics['error'] );
+	check( 'non-ICS response rejected', null !== $not_ics['error'] );
+
+	$partial = $class::parse( "BEGIN:VCALENDAR\nBEGIN:VEVENT\nEND:VCALENDAR", $opts );
+	check( 'incomplete event rejected', null !== $partial['error'] );
+	$empty_calendar = $class::parse( "BEGIN:VCALENDAR\nVERSION:2.0\nEND:VCALENDAR", $opts );
+	check( 'explicit empty calendar accepted', null === $empty_calendar['error'] && ! $empty_calendar['occurrences'] );
 
 	return $GLOBALS['fail'] - $fail_before;
 }

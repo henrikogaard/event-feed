@@ -1,0 +1,91 @@
+msgid ""
+msgstr ""
+"Language: nb_NO\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "Events"
+msgstr "Aktiviteter"
+
+msgid "Upcoming events"
+msgstr "Kommende aktiviteter"
+
+msgid "Recent events"
+msgstr "Siste aktiviteter"
+
+msgid "Calendar"
+msgstr "Måned"
+
+msgid "Upcoming"
+msgstr "Liste"
+
+msgid "Today"
+msgstr "I dag"
+
+msgid "Search events"
+msgstr "Søk etter aktiviteter"
+
+msgid "Search"
+msgstr "Søk"
+
+msgid "Date"
+msgstr "Dato"
+
+msgid "No events found."
+msgstr "Ingen aktiviteter funnet."
+
+msgid "When"
+msgstr "Tid"
+
+msgid "Venue"
+msgstr "Sted"
+
+msgid "Organizer"
+msgstr "Arrangør"
+
+msgid "Categories"
+msgstr "Kategorier"
+
+msgid "Website"
+msgstr "Nettside"
+
+msgid "Add to calendar"
+msgstr "Legg til i kalender"
+
+msgid "Download .ics"
+msgstr "Last ned .ics"
+
+msgid "Back to the calendar"
+msgstr "Tilbake til kalenderen"
+
+msgid "Back to calendar"
+msgstr "Tilbake til kalenderen"
+
+msgid "%d more"
+msgstr "%d flere"
+
+msgid "No upcoming events."
+msgstr "Ingen kommende aktiviteter."
+
+msgid "View calendar &rarr;"
+msgstr "Vis kalenderen &rarr;"
+
+msgid "Event"
+msgstr "Aktivitet"
+
+msgid "Add Event"
+msgstr "Legg til aktivitet"
+
+msgid "Edit Event"
+msgstr "Rediger aktivitet"
+
+msgid "View Event"
+msgstr "Vis aktivitet"
+
+msgid "Event Categories"
+msgstr "Aktivitetskategorier"
+
+msgid "Venues"
+msgstr "Steder"
+
+msgid "Organizers"
+msgstr "Arrangører"

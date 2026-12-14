@@ -8,6 +8,7 @@
  * License: GPL-2.0-or-later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: event-feed-calendar
+ * Domain Path: /languages
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -39,6 +40,7 @@ final class EFC_Plugin {
 	const LOCK         = 'efc_import_lock';
 
 	public static function init() {
+		add_action( 'init', array( __CLASS__, 'load_translations' ), 1 );
 		EFC_Post_Types::init();
 		EFC_Calendar::init();
 		EFC_Shortcodes::init();
@@ -51,6 +53,11 @@ final class EFC_Plugin {
 
 		add_filter( 'cron_schedules', array( __CLASS__, 'cron_schedules' ) );
 		add_action( self::CRON, array( __CLASS__, 'cron_run' ) );
+		add_action( 'wp_loaded', array( __CLASS__, 'ensure_schedule' ) );
+	}
+
+	public static function load_translations() {
+		load_plugin_textdomain( 'event-feed-calendar', false, dirname( plugin_basename( __FILE__ ) ) . '/languages' );
 	}
 
 	public static function register_widget() {
@@ -73,6 +80,7 @@ final class EFC_Plugin {
 			'archive_view'     => 'grid',
 			'list_per_page'    => 25,
 			'events_slug'      => 'events',
+			'single_slug'      => '',
 		);
 	}
 
@@ -176,7 +184,7 @@ final class EFC_Plugin {
 	public static function deactivate() {
 		wp_clear_scheduled_hook( self::CRON );
 		delete_transient( self::LOCK );
-		flush_rewrite_rules();
+		delete_option( 'rewrite_rules' );
 	}
 
 	public static function uninstall() {
@@ -205,7 +213,12 @@ final class EFC_Plugin {
 
 	public static function reschedule() {
 		wp_clear_scheduled_hook( self::CRON );
-		if ( self::get_feeds() ) {
+		self::ensure_schedule();
+	}
+
+	// Recover a missing cron entry without resetting an existing run's due time.
+	public static function ensure_schedule() {
+		if ( ! wp_next_scheduled( self::CRON ) && self::get_feeds() ) {
 			wp_schedule_event( time() + 120, self::CRON_SCHED, self::CRON );
 		}
 	}
@@ -227,9 +240,7 @@ final class EFC_Plugin {
 			EFC_Importer::log( 'Import crashed: ' . $e->getMessage(), 'error' );
 		}
 		delete_transient( self::LOCK );
-		if ( ! wp_next_scheduled( self::CRON ) ) {
-			self::reschedule();
-		}
+		self::ensure_schedule();
 	}
 }
 

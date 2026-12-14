@@ -32,13 +32,19 @@ final class EFC_Post_Types {
 				'not_found'         => __( 'No events found.', 'event-feed-calendar' ),
 			),
 			'public'        => true,
-			'has_archive'   => true,
+			'has_archive'   => $slug,
 			'menu_position' => 20,
 			'menu_icon'     => 'dashicons-calendar-alt',
 			'supports'      => array( 'title', 'editor', 'excerpt', 'thumbnail', 'custom-fields', 'comments' ),
-			'rewrite'       => array( 'slug' => $slug, 'with_front' => false ),
+			'rewrite'       => array( 'slug' => $settings['single_slug'] ?: $slug, 'with_front' => false ),
 			'show_in_rest'  => true,
 		) );
+
+		// Preserve the Norwegian archive links used by The Events Calendar.
+		if ( 'nb_NO' === get_locale() && $settings['single_slug'] && $settings['single_slug'] !== $slug ) {
+			add_rewrite_tag( '%efc_legacy_view%', '([^/]+)' );
+			add_rewrite_rule( '^' . preg_quote( $slug, '#' ) . '/(liste|maned|i-dag)/?$', 'index.php?post_type=ef_event&efc_legacy_view=$matches[1]', 'top' );
+		}
 
 		register_taxonomy( 'ef_event_cat', self::PTYPE, array(
 			'labels' => array(
