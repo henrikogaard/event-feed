@@ -622,6 +622,10 @@ final class EFC_ICS_Parser {
 		if ( isset( $first['URL'] ) ) {
 			$ev['url'] = trim( $first['URL']['value'] );
 		}
+		foreach ( array( 'created_by', 'shared_by' ) as $key ) {
+			$property = 'X-EFC-' . strtoupper( str_replace( '_', '-', $key ) );
+			$ev[ $key ] = self::unescape( $first[ $property ]['value'] ?? '' );
+		}
 		$ev['image'] = '';
 		foreach ( array( 'IMAGE', 'ATTACH' ) as $prop ) {
 			$field = $first[ $prop ] ?? array();
@@ -1058,6 +1062,8 @@ final class EFC_ICS_Parser {
 			'location'         => $src['location'],
 			'url'              => $src['url'],
 			'image'            => $src['image'] ?? '',
+			'created_by'       => $src['created_by'] ?? '',
+			'shared_by'        => $src['shared_by'] ?? '',
 			'geo'              => $src['geo'],
 			'organizer'        => $src['organizer'],
 			'status'           => $src['status'],

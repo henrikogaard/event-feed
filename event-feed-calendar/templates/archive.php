@@ -48,9 +48,7 @@ if ( is_tax() ) {
 	}
 }
 
-$efc_kinds = $efc_settings['club_dives'] ? array(
-	'dives' => 'Klubbdykk', 'trips' => 'Turer', 'courses' => 'Kurs', 'work' => 'Dugnad', 'social' => 'Sosiale arrangementer',
-) : array();
+$efc_kinds = wp_list_pluck( EFC_Plugin::filters(), 'label' );
 $efc_kind = sanitize_key( $_GET['efkind'] ?? '' );
 if ( ! isset( $efc_kinds[ $efc_kind ] ) ) {
 	$efc_kind = '';
@@ -74,8 +72,8 @@ get_header();
 		<input type="hidden" name="efview" value="list" />
 		<input type="search" name="efq" aria-label="<?php esc_attr_e( 'Search events', 'event-feed-calendar' ); ?>" placeholder="<?php esc_attr_e( 'Search events', 'event-feed-calendar' ); ?>" value="<?php echo esc_attr( $efc_search ); ?>" />
 		<?php if ( $efc_kinds ) : ?>
-			<select name="efkind" aria-label="Aktivitetstype">
-				<option value="">Alle aktiviteter</option>
+			<select name="efkind" aria-label="<?php esc_attr_e( 'Activity type', 'event-feed-calendar' ); ?>">
+				<option value=""><?php esc_html_e( 'All events', 'event-feed-calendar' ); ?></option>
 				<?php foreach ( $efc_kinds as $efc_key => $efc_label ) : ?>
 					<option value="<?php echo esc_attr( $efc_key ); ?>" <?php selected( $efc_key, $efc_kind ); ?>><?php echo esc_html( $efc_label ); ?></option>
 				<?php endforeach; ?>
@@ -108,13 +106,16 @@ get_header();
 		) );
 		EFC_Calendar::list_markup( $efc_data );
 		if ( 'upcoming' === $efc_mode ) {
-			if ( $efc_settings['club_dives'] && ! is_tax() && ! $efc_search && ( ! $efc_kind || 'dives' === $efc_kind ) ) {
+			if ( $efc_settings['notice_title'] && ! is_tax() && ! $efc_search && ( ! $efc_kind || $efc_settings['notice_filter'] === $efc_kind ) ) {
 				?>
-				<section class="efc-dives">
-					<h2>Faste klubbdykk</h2>
-					<div><strong>Onsdag</strong> kl. 18.00</div>
-					<div><strong>Søndag</strong> kl. 11.00</div>
-					<p>Dette er vanlige dykketider. Sjekk <a href="https://www.facebook.com/groups/stavangerdykkerklubb/">Facebook-gruppen</a> for å se om dykket blir noe av og hvor vi møtes.</p>
+				<section class="efc-schedule">
+					<h2><?php echo esc_html( $efc_settings['notice_title'] ); ?></h2>
+					<?php foreach ( array_filter( explode( "\n", $efc_settings['notice_times'] ) ) as $efc_slot ) :
+						$efc_parts = array_map( 'trim', explode( '|', $efc_slot, 2 ) );
+						?>
+						<div><strong><?php echo esc_html( $efc_parts[0] ); ?></strong> <?php echo esc_html( $efc_parts[1] ?? '' ); ?></div>
+					<?php endforeach; ?>
+					<?php echo wp_kses_post( wpautop( $efc_settings['notice_text'] ) ); ?>
 				</section>
 				<?php
 			}

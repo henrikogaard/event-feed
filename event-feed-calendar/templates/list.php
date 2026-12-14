@@ -31,7 +31,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 						<?php if ( $row['venue'] ) : ?>
 							<div class="efc-row-venue"><?php echo esc_html( $row['venue'] ); ?></div>
 						<?php endif; ?>
-						<?php if ( ! EFC_Plugin::settings()['club_dives'] ) { echo wp_kses_post( $row['cats'] ); } ?>
+						<?php if ( ! EFC_Plugin::settings()['hide_categories'] ) { echo wp_kses_post( $row['cats'] ); } ?>
 						<?php if ( $row['excerpt'] ) : ?>
 							<div class="efc-row-excerpt"><?php echo esc_html( wp_trim_words( $row['excerpt'], 20 ) ); ?></div>
 						<?php endif; ?>

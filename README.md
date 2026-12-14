@@ -121,13 +121,26 @@ and add `define( 'DISABLE_WP_CRON', true );` in `wp-config.php` if you like.
   Edits keep the same post-based UID. Withdrawn posts drop out of the next
   snapshot. Refresh and removal times depend on the subscribing app.
   The individual event download is a one-time copy.
-- Cards use the featured image first, then an HTTPS cover supplied by the
-  source (including ICS IMAGE or an image ATTACH), then the date. External
-  covers are loaded directly by visitors' browsers.
-- Enable Stavanger Dykkerklubb in Feeds & Import to show the normal dive
-  times and the club's Facebook group. These are reminders only. The five
-  activity filters match Norwegian titles and category names without
-  changing posts. Classify ambiguous events by adding a matching category.
+- Use **Feeds & Import** to configure optional activity filters. For example,
+  `walks | Walking | hike, walk` matches titles containing either term, or a
+  category named Walking, Hike or Walk. The first field is a stable URL key.
+  Leave filters blank for an unfiltered calendar. Category badges can be hidden.
+- Add a **Regular activities** heading, schedule lines such as
+  `Wednesday | 18:00`, and details with links. This information appears in
+  the unfiltered list and optionally under one filter key. It never creates
+  events or calendar entries. A blank heading hides it.
+- Cards and event pages prefer the featured image. ICS IMAGE and image ATTACH
+  can supply covers. By default a remote cover loads in the visitor's browser.
+  To copy authorized images into the Media Library, configure their HTTPS
+  domains, including any redirect destinations. The plugin accepts JPEG,
+  PNG and WebP up to 5 MiB and 20 megapixels. Each request attempts up to
+  12 downloads. A missing image leaves the date visible in the list.
+- With local imports enabled, **Run now** also looks back one year in the ICS
+  source. It can enrich existing public events with a matching event URL and
+  start time, without creating older events or changing the removal window.
+- ICS extensions `X-EFC-CREATED-BY` and `X-EFC-SHARED-BY` supply distinct
+  public credits. Only supply names intended for publication. The event
+  editor's public credit overrides these values. A dash hides both.
 - Administrators see a warning after a failed import or when the most
   recent run is older than two intervals (at least one hour).
 - Shortcodes: `[event_calendar month="2026-12" cat="slug"]`,

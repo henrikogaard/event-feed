@@ -95,7 +95,13 @@ final class EFC_Admin {
 			'horizon_months'   => max( 1, min( 36, (int) ( isset( $in['efc_horizon'] ) ? $in['efc_horizon'] : 12 ) ) ),
 			'category_default' => sanitize_text_field( wp_unslash( isset( $in['efc_category_default'] ) ? $in['efc_category_default'] : '' ) ),
 			'week_start'       => isset( $in['efc_week_start'] ) && '0' === $in['efc_week_start'] ? 0 : 1,
-			'club_dives'       => ! empty( $in['efc_club_dives'] ),
+			'filters'          => sanitize_textarea_field( wp_unslash( $in['efc_filters'] ?? '' ) ),
+			'notice_title'     => sanitize_text_field( wp_unslash( $in['efc_notice_title'] ?? '' ) ),
+			'notice_times'     => sanitize_textarea_field( wp_unslash( $in['efc_notice_times'] ?? '' ) ),
+			'notice_text'      => wp_kses_post( wp_unslash( $in['efc_notice_text'] ?? '' ) ),
+			'notice_filter'    => sanitize_key( $in['efc_notice_filter'] ?? '' ),
+			'hide_categories'  => ! empty( $in['efc_hide_categories'] ),
+			'image_hosts'      => sanitize_text_field( wp_unslash( $in['efc_image_hosts'] ?? '' ) ),
 			'archive_view'     => isset( $in['efc_archive_view'] ) && 'list' === $in['efc_archive_view'] ? 'list' : 'grid',
 			'list_per_page'    => max( 5, min( 200, (int) ( isset( $in['efc_list_per_page'] ) ? $in['efc_list_per_page'] : 25 ) ) ),
 			'events_slug'      => sanitize_title( wp_unslash( $in['efc_events_slug'] ?? '' ) ) ?: 'events',
@@ -200,6 +206,11 @@ final class EFC_Admin {
 				<th><label for="efc_url"><?php esc_html_e( 'Event website', 'event-feed-calendar' ); ?></label></th>
 				<td><input type="url" id="efc_url" name="efc_url" value="<?php echo esc_attr( $url ); ?>" class="regular-text" /></td>
 			</tr>
+			<tr>
+				<th><label for="efc_credit"><?php esc_html_e( 'Public credit', 'event-feed-calendar' ); ?></label></th>
+				<td><input id="efc_credit" name="efc_credit" class="regular-text" value="<?php echo esc_attr( get_post_meta( $post->ID, '_ef_credit_override', true ) ); ?>">
+				<p class="description"><?php esc_html_e( 'Leave blank for imported credits. Enter a dash to hide them. A featured image overrides the imported cover.', 'event-feed-calendar' ); ?></p></td>
+			</tr>
 		</table>
 		<p class="description"><?php esc_html_e( 'Dates use the timezone shown above. All-day events cover whole days.', 'event-feed-calendar' ); ?></p>
 		<?php
@@ -219,6 +230,9 @@ final class EFC_Admin {
 			return;
 		}
 
+		if ( isset( $_POST['efc_credit'] ) ) {
+			update_post_meta( $post_id, '_ef_credit_override', sanitize_text_field( wp_unslash( $_POST['efc_credit'] ) ) );
+		}
 		$sd = isset( $_POST['efc_sd'] ) ? sanitize_text_field( $_POST['efc_sd'] ) : '';
 		$st = isset( $_POST['efc_st'] ) ? sanitize_text_field( $_POST['efc_st'] ) : '';
 		$ed = isset( $_POST['efc_ed'] ) ? sanitize_text_field( $_POST['efc_ed'] ) : '';
@@ -392,7 +406,7 @@ final class EFC_Admin {
 			if ( function_exists( 'set_time_limit' ) ) {
 				@set_time_limit( 600 );
 			}
-			$results = EFC_Importer::run_feeds();
+			$results = EFC_Importer::run_feeds( true );
 		} catch ( Exception $e ) {
 			EFC_Importer::log( 'Manual import crashed: ' . $e->getMessage(), 'error' );
 			$results = array();
@@ -851,9 +865,32 @@ final class EFC_Admin {
 						</td>
 					</tr>
 					<tr>
-						<th scope="row">Stavanger Dykkerklubb</th>
-						<td><label><input type="checkbox" name="efc_club_dives" id="efc_club_dives" value="1" <?php checked( $settings['club_dives'] ); ?> />
-							Vis aktivitetsfilter og faste klubbdykk onsdag kl. 18 og søndag kl. 11 med lenke til klubbens Facebook-gruppe.</label></td>
+						<th scope="row"><label for="efc_filters"><?php esc_html_e( 'Activity filters', 'event-feed-calendar' ); ?></label></th>
+						<td>
+							<textarea class="large-text" id="efc_filters" name="efc_filters" rows="5" placeholder="walks | Walking | hike, walk"><?php echo esc_textarea( $settings['filters'] ); ?></textarea>
+							<p class="description"><?php esc_html_e( 'One per line. Use key | label | comma-separated title keywords or category names.', 'event-feed-calendar' ); ?></p>
+							<label><input type="checkbox" id="efc_hide_categories" name="efc_hide_categories" value="1" <?php checked( $settings['hide_categories'] ); ?>> <?php esc_html_e( 'Hide category badges on cards', 'event-feed-calendar' ); ?></label>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><?php esc_html_e( 'Regular activities', 'event-feed-calendar' ); ?></th>
+						<td>
+							<label for="efc_notice_title"><?php esc_html_e( 'Heading (leave empty to hide)', 'event-feed-calendar' ); ?></label>
+							<input class="widefat" id="efc_notice_title" name="efc_notice_title" value="<?php echo esc_attr( $settings['notice_title'] ); ?>">
+							<label for="efc_notice_times"><?php esc_html_e( 'Schedule, one label | time per line', 'event-feed-calendar' ); ?></label>
+							<textarea class="large-text" id="efc_notice_times" name="efc_notice_times" rows="3"><?php echo esc_textarea( $settings['notice_times'] ); ?></textarea>
+							<label for="efc_notice_text"><?php esc_html_e( 'Details and links (basic HTML allowed)', 'event-feed-calendar' ); ?></label>
+							<textarea class="large-text" id="efc_notice_text" name="efc_notice_text" rows="3"><?php echo esc_textarea( $settings['notice_text'] ); ?></textarea>
+							<label for="efc_notice_filter"><?php esc_html_e( 'Also show for filter key', 'event-feed-calendar' ); ?></label>
+							<input id="efc_notice_filter" name="efc_notice_filter" value="<?php echo esc_attr( $settings['notice_filter'] ); ?>">
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="efc_image_hosts"><?php esc_html_e( 'Local cover imports', 'event-feed-calendar' ); ?></label></th>
+						<td>
+							<input class="widefat" id="efc_image_hosts" name="efc_image_hosts" value="<?php echo esc_attr( $settings['image_hosts'] ); ?>">
+							<p class="description"><?php esc_html_e( 'Enter comma-separated domains only for images you can republish. Leave empty to disable copying to the Media Library.', 'event-feed-calendar' ); ?></p>
+						</td>
 					</tr>
 					<tr>
 						<th scope="row"><label for="efc_archive_view"><?php esc_html_e( 'Calendar page view', 'event-feed-calendar' ); ?></label></th>

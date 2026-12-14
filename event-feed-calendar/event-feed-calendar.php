@@ -79,7 +79,13 @@ final class EFC_Plugin {
 			'week_start'       => 1,
 			'archive_view'     => 'grid',
 			'list_per_page'    => 25,
-			'club_dives'       => false,
+			'filters'          => '',
+			'notice_title'     => '',
+			'notice_times'     => '',
+			'notice_text'      => '',
+			'notice_filter'    => '',
+			'hide_categories'  => false,
+			'image_hosts'      => '',
 			'events_slug'      => 'events',
 			'single_slug'      => '',
 		);
@@ -169,6 +175,23 @@ final class EFC_Plugin {
 			}
 		}
 		return $feeds;
+	}
+
+	// One row per filter. Only literal keywords are accepted.
+	public static function filters() {
+		$filters = array();
+		foreach ( explode( "\n", self::settings()['filters'] ) as $line ) {
+			$fields = array_map( 'trim', explode( '|', $line, 3 ) );
+			if ( count( $fields ) !== 3 || ! $fields[1] ) {
+				continue;
+			}
+			$key = sanitize_key( $fields[0] );
+			$words = array_filter( array_map( 'trim', explode( ',', $fields[2] ) ) );
+			if ( $key && $words ) {
+				$filters[ $key ] = array( 'label' => $fields[1], 'words' => $words );
+			}
+		}
+		return $filters;
 	}
 
 	public static function activate() {

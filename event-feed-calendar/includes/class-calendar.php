@@ -154,16 +154,17 @@ final class EFC_Calendar {
 
 	// Match existing titles and categories without rewriting migrated or imported taxonomy.
 	private static function restrict_kind( &$query, $kind ) {
-		$patterns = array(
-			'dives' => '/dykk(?!erklubb)|dive/iu',
-			'trips' => '/\btur(?:er|en)?\b|dykketur|klubbtur|helgetur|reise|safari/iu',
-			'courses' => '/kurs|opplæring|trening/iu',
-			'work' => '/dugnad|rydd|strandrens/iu',
-			'social' => '/sosial|fest|julebord|grill|pizza|pubkveld|klubbkveld|familiedag|årsmøte/iu',
-		);
-		if ( ! isset( $patterns[ $kind ] ) ) {
+		if ( ! $kind ) {
 			return;
 		}
+		$filter = EFC_Plugin::filters()[ $kind ] ?? null;
+		if ( ! $filter ) {
+			return;
+		}
+		$terms_to_match = array_map( 'sanitize_title', array_merge( array( $filter['label'] ), $filter['words'] ) );
+		$pattern = '/(?:' . implode( '|', array_map( static function ( $term ) {
+			return preg_quote( $term, '/' );
+		}, $filter['words'] ) ) . ')/iu';
 		$posts = get_posts( array(
 			'post_type' => EFC_Post_Types::PTYPE, 'post_status' => 'publish', 'has_password' => false,
 			'numberposts' => -1, 'update_post_meta_cache' => false,
@@ -171,8 +172,8 @@ final class EFC_Calendar {
 		$ids = array();
 		foreach ( $posts as $post ) {
 			$terms = get_the_terms( $post, 'ef_event_cat' );
-			$names = is_array( $terms ) ? implode( ' ', wp_list_pluck( $terms, 'name' ) ) : '';
-			if ( preg_match( $patterns[ $kind ], $post->post_title . ' ' . $names ) ) {
+			$slugs = is_array( $terms ) ? wp_list_pluck( $terms, 'slug' ) : array();
+			if ( array_intersect( $terms_to_match, $slugs ) || preg_match( $pattern, $post->post_title ) ) {
 				$ids[] = $post->ID;
 			}
 		}
@@ -392,7 +393,7 @@ final class EFC_Calendar {
 		$details = self::event_details( $post_id );
 		$venue = $details['venue']['name'] ?? '';
 		return array(
-			'photo'  => get_the_post_thumbnail_url( $post_id, 'medium' ) ?: get_post_meta( $post_id, '_ef_image', true ),
+			'photo'  => self::photo( $post_id, 'medium' ),
 			'day'    => self::format_dt( $s, $tz, 'j' ),
 			'month'  => self::format_dt( $s, $tz, 'M' ),
 			'links'  => $details,
@@ -484,7 +485,24 @@ final class EFC_Calendar {
 	 * @return array
 	 */
 	public static function event_details( $post_id ) {
+		$credit = get_post_meta( $post_id, '_ef_credit_override', true );
+		$creator = get_post_meta( $post_id, '_ef_created_by', true );
+		$sharer = get_post_meta( $post_id, '_ef_shared_by', true );
+		$credits = array();
+		if ( '' !== $credit ) {
+			if ( '-' !== $credit ) {
+				$credits[] = $credit;
+			}
+		} else {
+			if ( $creator ) {
+				$credits[] = sprintf( __( 'Created by %s', 'event-feed-calendar' ), $creator );
+			}
+			if ( $sharer ) {
+				$credits[] = sprintf( __( 'Shared by %s', 'event-feed-calendar' ), $sharer );
+			}
+		}
 		$details = array(
+			'credits'   => $credits,
 			'when'      => self::event_date_range_html( $post_id ),
 			'url'       => (string) get_post_meta( $post_id, '_ef_url', true ),
 			'cats'      => '',
@@ -616,7 +634,16 @@ final class EFC_Calendar {
 		require EFC_PATH . 'templates/list.php';
 	}
 
+	public static function photo( $post_id, $size ) {
+		$featured = get_the_post_thumbnail_url( $post_id, $size );
+		$local = wp_get_attachment_image_url( (int) get_post_meta( $post_id, '_ef_cover_id', true ), $size );
+		return $featured ?: ( $local ?: get_post_meta( $post_id, '_ef_image', true ) );
+	}
+
 	public static function event_links( $details ) {
+		foreach ( $details['credits'] as $credit ) {
+			echo '<div class="efc-credit">' . esc_html( $credit ) . '</div>';
+		}
 		echo '<div class="efc-links">';
 		if ( $details['venue'] ) {
 			$venue = $details['venue'];

@@ -92,7 +92,7 @@ verify_calendar( 3 === count( $recent['rows'] ), 'three recent results when no u
 $archive = EFC_Calendar::list_data( array( 'mode' => 'past', 'per_page' => 3, 'search' => 'Sunday dive' ) );
 verify_calendar( 3 === count( $archive['rows'] ) && $archive['found'] >= 51 && $archive['pagination'], 'past events have independent navigation' );
 $label = uniqid( 'club' );
-$ics = "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:$label\nDTSTART:{$start}T120000Z\nDTEND:{$start}T140000Z\nSUMMARY:Søndagsdykk $label\nLOCATION:Stavanger\nIMAGE;VALUE=URI:https://example.org/dive.jpg\nURL:https://www.facebook.com/events/1234/\nEND:VEVENT\nEND:VCALENDAR";
+$ics = "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:$label\nDTSTART:{$start}T120000Z\nDTEND:{$start}T140000Z\nSUMMARY:Weekend hike $label\nX-EFC-CREATED-BY:Example Creator\nX-EFC-SHARED-BY:Example Group\nLOCATION:Park\nIMAGE;VALUE=URI:https://example.org/dive.jpg\nURL:https://www.facebook.com/events/1234/\nEND:VEVENT\nEND:VCALENDAR";
 EFC_Importer::import_content( $ics, $label, '', $settings );
 $state = get_option( EFC_Importer::OPT_STATE );
 $event = reset( $state[ $label ]['posts'] );
@@ -108,15 +108,40 @@ EFC_Importer::import_content( str_replace( '120000Z', '130000Z', $ics ), $label,
 $updated = EFC_Calendar::calendar_ics( $event );
 preg_match( '/SEQUENCE:(\d+)/', $updated, $revision );
 verify_calendar( isset( $uid[0] ) && false !== strpos( $updated, $uid[0] ) && false !== strpos( $updated, 'T130000Z' ) && $revision[1] > $sequence[1], 'reschedule keeps UID and advances revision' );
-$matches = EFC_Calendar::list_data( array( 'search' => $label, 'kind' => 'dives' ) );
+verify_calendar( '' === EFC_Plugin::defaults()['filters'] && '' === EFC_Plugin::defaults()['notice_title'], 'no site-specific defaults' );
+$settings['filters'] = "walks | Walking | hike, walk\ncourses | Classes | course";
+update_option( EFC_Plugin::OPT_SETTINGS, $settings );
+$matches = EFC_Calendar::list_data( array( 'search' => $label, 'kind' => 'walks' ) );
 $miss = EFC_Calendar::list_data( array( 'search' => $label, 'kind' => 'courses' ) );
-verify_calendar( 1 === $matches['found'] && ! $miss['found'], 'dive filters work with unclassified legacy titles' );
+verify_calendar( 1 === $matches['found'] && ! $miss['found'], 'configured filters work with unclassified legacy titles' );
 ob_start();
 EFC_Calendar::list_markup( $matches );
 $markup = ob_get_clean();
-foreach ( array( 'google.com/maps', 'facebook.com/events/1234', 'efc_event_ics', 'dive.jpg' ) as $needle ) {
+foreach ( array( 'google.com/maps', 'facebook.com/events/1234', 'efc_event_ics', 'dive.jpg', 'Opprettet av Example Creator', 'Delt av Example Group' ) as $needle ) {
 	verify_calendar( false !== strpos( $markup, $needle ), "card includes $needle" );
 }
+update_post_meta( $event, '_ef_credit_override', 'Local editor' );
+$details = EFC_Calendar::event_details( $event );
+verify_calendar( array( 'Local editor' ) === $details['credits'], 'manual credit replaces imported names' );
+verify_calendar( ! EFC_Importer::allowed_cover( 'https://notexample.org/pic', 'example.org' ) && EFC_Importer::allowed_cover( 'https://images.example.org/pic', 'example.org' ), 'only configured cover hosts allowed' );
+$downloads = 0;
+$mock_cover = function ( $result, $args, $url ) use ( &$downloads ) {
+	if ( 'https://example.org/dive.jpg' !== $url ) {
+		return $result;
+	}
+	$downloads++;
+	return array(
+		'response' => array( 'code' => 200 ),
+		'body' => base64_decode( 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=' ),
+	);
+};
+add_filter( 'pre_http_request', $mock_cover, 10, 3 );
+$history = array( array( 'url' => 'https://www.facebook.com/events/1234/', 'cancelled' => false, 'image' => 'https://example.org/dive.jpg', 'start' => new DateTimeImmutable( $start . 'T130000Z' ) ) );
+EFC_Importer::backfill_covers( $history, 'example.org' );
+EFC_Importer::backfill_covers( $history, 'example.org' );
+$cover = get_post_meta( $event, '_ef_cover_id', true );
+verify_calendar( $cover && 1 === $downloads && wp_attachment_is_image( $cover ), 'matching historical event gets a single local attachment' );
+remove_filter( 'pre_http_request', $mock_cover, 10 );
 $manual = wp_insert_post( array(
 	'post_type' => 'ef_event', 'post_status' => 'publish', 'post_title' => $label . str_repeat( 'ø', 85 ),
 	'meta_input' => array( '_ef_start_local' => '2027-01-15 00:00:00', '_ef_end_local' => '2027-01-16 23:59:59', '_ef_all_day' => '1' ),

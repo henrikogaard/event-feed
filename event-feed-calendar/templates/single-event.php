@@ -22,6 +22,10 @@ while ( have_posts() ) :
 		?>
 		<header class="efc-single-header">
 			<h1 class="efc-single-title"><?php the_title(); ?></h1>
+			<?php $efc_photo = EFC_Calendar::photo( get_the_ID(), 'large' ); ?>
+			<?php if ( $efc_photo && ! post_password_required() ) : ?>
+				<img class="efc-single-cover" src="<?php echo esc_url( $efc_photo ); ?>" alt="" referrerpolicy="no-referrer" />
+			<?php endif; ?>
 			<?php EFC_Calendar::details_markup( $efc_details ); ?>
 		</header>
 		<div class="efc-single-content">

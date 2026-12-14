@@ -131,3 +131,24 @@ msgstr "Kopier den markerte lenken manuelt."
 
 msgid "Calendar import failed or is overdue. Check source status."
 msgstr "Kalenderimporten har feilet eller er forsinket. Sjekk status for kildene."
+
+msgid "Created by %s"
+msgstr "Opprettet av %s"
+
+msgid "Shared by %s"
+msgstr "Delt av %s"
+
+msgid "All events"
+msgstr "Alle aktiviteter"
+
+msgid "Activity type"
+msgstr "Aktivitetstype"
+
+msgid "Activity filters"
+msgstr "Aktivitetsfilter"
+
+msgid "Regular activities"
+msgstr "Faste aktiviteter"
+
+msgid "Public credit"
+msgstr "Offentlig kreditering"
