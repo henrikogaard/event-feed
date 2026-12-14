@@ -5,10 +5,11 @@ if ( 'cli' !== PHP_SAPI || ! getenv( 'EFC_TEST_WP' ) ) {
 }
 define( 'WPLANG', 'nb_NO' );
 $messages = array();
+$accept_mail = true;
 $GLOBALS['wp_filter']['pre_wp_mail'][PHP_INT_MAX][] = array(
-	'function' => function ( $result, $mail ) use ( &$messages ) {
+	'function' => function ( $result, $mail ) use ( &$messages, &$accept_mail ) {
 		$messages[] = $mail;
-		return true;
+		return $accept_mail;
 	},
 	'accepted_args' => 2,
 );
@@ -68,6 +69,13 @@ check_alert( has_action( 'admin_post_nopriv_efc_alerts' ), 'signup endpoint regi
 $settings = EFC_Plugin::defaults();
 update_option( EFC_Plugin::OPT_SETTINGS, $settings );
 $address = 'subscriber@example.test';
+wp_set_current_user( 1 );
+$accept_mail = false;
+check_alert( false !== strpos( sample_alert(), 'efc_test_mail=failed' ) && 1 === count( $messages )
+	&& false !== strpos( $messages[0]['message'], get_post_type_archive_link( EFC_Post_Types::PTYPE ) ), 'empty calendar uses archive link and rejected mail is reported' );
+$messages = array();
+$accept_mail = true;
+wp_set_current_user( 0 );
 test_post( 'signup', $address );
 $previous = future_event();
 check_alert( ! $messages && ! wp_next_scheduled( 'efc_notify', array( $previous ) ), 'default off prevents signup and publication mail' );
@@ -76,6 +84,35 @@ add_filter( 'wp_die_handler', function () {
 		throw new RuntimeException( 'denied' );
 	};
 } );
+function sample_alert( $method = 'POST', $valid = true ) {
+	$_SERVER['REQUEST_METHOD'] = $method;
+	$_POST = array(
+		'_efc_test_nonce' => $valid ? wp_create_nonce( 'efc_test_alert' ) : '',
+		'email'           => 'other@example.test',
+	);
+	$_REQUEST = $_POST;
+	try {
+		do_action( 'admin_post_efc_test_alert' );
+	} catch ( RuntimeException $response ) {
+		return $response->getMessage();
+	} finally {
+		$_POST = $_REQUEST = array();
+	}
+	return '';
+}
+check_alert( has_action( 'admin_post_efc_test_alert' ) && ! has_action( 'admin_post_nopriv_efc_test_alert' ), 'test action registered for signed-in users only' );
+check_alert( 'denied' === sample_alert() && ! $messages, 'non-admin cannot send a sample' );
+wp_set_current_user( 1 );
+check_alert( 'denied' === sample_alert( 'GET' ) && 'denied' === sample_alert( 'POST', false ) && ! $messages, 'sample requires POST and its own nonce' );
+future_event( array( 'post_password' => 'protected', 'post_title' => 'Secret walk' ) );
+check_alert( false !== strpos( sample_alert(), 'efc_test_mail=accepted' ) && 1 === count( $messages )
+	&& wp_get_current_user()->user_email === $messages[0]['to'], 'exactly one test goes to the current admin despite posted recipient' );
+check_alert( 0 === strpos( $messages[0]['subject'], '[TEST] ' ) && false !== strpos( $messages[0]['subject'], 'Public walk' )
+	&& false !== strpos( $messages[0]['message'], get_permalink( $previous ) )
+	&& false === strpos( $messages[0]['message'], '#efc-' ), 'clearly labelled public event sample without subscription links' );
+check_alert( ! get_option( 'efc_alert_key' ) && ! EFC_Plugin::settings()['email_alerts'] && ! wp_next_scheduled( 'efc_notify', array( $previous ) ), 'sample leaves subscriptions, settings and queue alone' );
+$messages = array();
+wp_set_current_user( 0 );
 check_alert( ! set_alerts( true ), 'anonymous users cannot enable delivery' );
 wp_set_current_user( 1 );
 $generation = set_alerts( true );

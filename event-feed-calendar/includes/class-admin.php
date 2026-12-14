@@ -766,6 +766,13 @@ final class EFC_Admin {
 			echo '<div class="notice ' . esc_attr( $type ) . ' is-dismissible"><p>' . esc_html( $notice['msg'] ) . '</p></div>';
 		}
 
+		$test_mail = $_GET['efc_test_mail'] ?? '';
+		if ( 'accepted' === $test_mail ) {
+			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'WordPress accepted the test email. Check your inbox and spam folder.', 'event-feed-calendar' ) . '</p></div>';
+		} elseif ( 'failed' === $test_mail ) {
+			echo '<div class="notice notice-error"><p>' . esc_html__( 'WordPress could not send the test email.', 'event-feed-calendar' ) . '</p></div>';
+		}
+
 		self::render_run_results();
 		self::render_test_result();
 		?>
@@ -930,6 +937,17 @@ final class EFC_Admin {
 
 			<h2 class="title"><?php esc_html_e( 'Actions', 'event-feed-calendar' ); ?></h2>
 			<table class="form-table" role="presentation">
+				<tr>
+					<th scope="row"><?php esc_html_e( 'Test email alerts', 'event-feed-calendar' ); ?></th>
+					<td>
+						<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+							<input type="hidden" name="action" value="efc_test_alert" />
+							<?php wp_nonce_field( 'efc_test_alert', '_efc_test_nonce' ); ?>
+							<button type="submit" class="button button-secondary" id="efc-test-alert"><?php esc_html_e( 'Send me a test email', 'event-feed-calendar' ); ?></button>
+							<p class="description"><?php printf( esc_html__( 'Sends one sample to %s without changing subscriptions or alert settings.', 'event-feed-calendar' ), esc_html( wp_get_current_user()->user_email ) ); ?></p>
+						</form>
+					</td>
+				</tr>
 				<tr>
 					<th scope="row"><?php esc_html_e( 'Run import now', 'event-feed-calendar' ); ?></th>
 					<td>

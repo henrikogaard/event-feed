@@ -10,6 +10,7 @@ final class EFC_Alerts {
 
 	public static function init() {
 		add_action( 'admin_post_efc_alerts', array( __CLASS__, 'handle' ) );
+		add_action( 'admin_post_efc_test_alert', array( __CLASS__, 'test_alert' ) );
 		add_action( 'admin_post_nopriv_efc_alerts', array( __CLASS__, 'handle' ) );
 		add_action( 'transition_post_status', array( __CLASS__, 'published' ), 10, 3 );
 		add_action( self::HOOK, array( __CLASS__, 'deliver' ) );
@@ -121,6 +122,43 @@ final class EFC_Alerts {
 		wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::HOOK, array( $post->ID ) );
 	}
 
+	private static function event_message( $post ) {
+		$id = $post->ID;
+		$details = EFC_Calendar::event_details( $id );
+		$title = sanitize_text_field( wp_specialchars_decode( $post->post_title, ENT_QUOTES ) );
+		$subject = sprintf( __( 'New event at %1$s — %2$s', 'event-feed-calendar' ), get_bloginfo( 'name' ), $title );
+		$body = implode( "\n", array_filter( array(
+			$title, html_entity_decode( wp_strip_all_tags( $details['when'] ), ENT_QUOTES, 'UTF-8' ),
+			$details['venue']['name'] ?? '', get_permalink( $id ),
+		) ) );
+		return array( $subject, $body );
+	}
+
+	public static function test_alert() {
+		if ( ! current_user_can( 'manage_options' ) || 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' )
+			|| ! wp_verify_nonce( $_POST['_efc_test_nonce'] ?? '', 'efc_test_alert' ) ) {
+			wp_die( esc_html__( 'You cannot send this test email.', 'event-feed-calendar' ), '', array( 'response' => 403 ) );
+		}
+
+		$events = get_posts( array(
+			'post_type'    => EFC_Post_Types::PTYPE,
+			'post_status'  => 'publish',
+			'has_password' => false,
+			'numberposts'  => 1,
+		) );
+		if ( $events ) {
+			list( $subject, $body ) = self::event_message( $events[0] );
+		} else {
+			$subject = sprintf( __( 'Event alerts for %s', 'event-feed-calendar' ), get_bloginfo( 'name' ) );
+			$body = get_post_type_archive_link( EFC_Post_Types::PTYPE );
+		}
+		$intro = __( 'This is a test of the calendar email alert. No new event or subscription was created.', 'event-feed-calendar' );
+		$email = wp_get_current_user()->user_email;
+		$accepted = is_email( $email ) && wp_mail( $email, '[TEST] ' . $subject, $intro . "\n\n" . $body );
+		wp_safe_redirect( add_query_arg( 'efc_test_mail', $accepted ? 'accepted' : 'failed', EFC_Admin::page_url() ), 303 );
+		exit;
+	}
+
 	public static function deliver( $id ) {
 		global $wpdb;
 		$state = get_post_meta( $id, '_efc_delivery', true );
@@ -139,13 +177,7 @@ final class EFC_Alerts {
 			 AND option_id > %d AND option_id <= %d ORDER BY option_id LIMIT 20",
 			$wpdb->esc_like( self::PREFIX ) . '%', $state['after'], $state['last']
 		) );
-		$details = EFC_Calendar::event_details( $id );
-		$title = sanitize_text_field( wp_specialchars_decode( $post->post_title, ENT_QUOTES ) );
-		$subject = sprintf( __( 'New event at %1$s — %2$s', 'event-feed-calendar' ), get_bloginfo( 'name' ), $title );
-		$body = implode( "\n", array_filter( array(
-			$title, html_entity_decode( wp_strip_all_tags( $details['when'] ), ENT_QUOTES, 'UTF-8' ),
-			$details['venue']['name'] ?? '', get_permalink( $id ),
-		) ) );
+		list( $subject, $body ) = self::event_message( $post );
 		foreach ( $batch as $recipient ) {
 			$state['after'] = (int) $recipient->option_id;
 			$row = get_option( $recipient->option_name );

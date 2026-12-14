@@ -127,6 +127,11 @@ and add `define( 'DISABLE_WP_CRON', true );` in `wp-config.php` if you like.
   and press the confirmation button. Each alert includes a link to the
   WordPress event and an unsubscribe link. Both actions require JavaScript
   and a button press, so previewing a link alone has no effect.
+- Under **Feeds & Import → Actions**, administrators can send a single
+  `[TEST]` email to their own WordPress account address, even with alerts off.
+  It uses the most recently published public event or the calendar link if
+  there are no events. It never signs anyone up or changes the delivery queue.
+  WordPress acceptance does not confirm inbox delivery.
 - Alerts cover newly published upcoming events across the calendar. Each
   occurrence is a separate event. Edits, repeat imports, past events and
   legacy migration do not send alerts. Finish bulk imports before enabling

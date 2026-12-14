@@ -203,3 +203,27 @@ msgstr "Ugyldig eller utløpt forespørsel. Prøv igjen."
 
 msgid "Could not send confirmation. Please try again later."
 msgstr "Kunne ikke sende bekreftelse. Prøv igjen senere."
+
+msgid "You cannot send this test email."
+msgstr "Du kan ikke sende denne testmeldingen."
+
+msgid "Event alerts for %s"
+msgstr "Varsler om aktiviteter hos %s"
+
+msgid "This is a test of the calendar email alert. No new event or subscription was created."
+msgstr "Dette er en test av e-postvarsler fra kalenderen. Det er ikke opprettet noen ny aktivitet eller noe abonnement."
+
+msgid "Test email alerts"
+msgstr "Test e-postvarsler"
+
+msgid "Send me a test email"
+msgstr "Send meg en testmelding"
+
+msgid "Sends one sample to %s without changing subscriptions or alert settings."
+msgstr "Sender én testmelding til %s uten å endre abonnementer eller varselinnstillinger."
+
+msgid "WordPress accepted the test email. Check your inbox and spam folder."
+msgstr "WordPress tok imot testmeldingen for utsending. Sjekk innboksen og søppelpostmappen."
+
+msgid "WordPress could not send the test email."
+msgstr "WordPress kunne ikke sende testmeldingen."
