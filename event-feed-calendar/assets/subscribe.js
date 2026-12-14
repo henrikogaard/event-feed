@@ -1,9 +1,10 @@
 (() => {
-	document.querySelectorAll('.efc-cover img').forEach(image => {
+	function watchCover(image) {
 		const fallback = () => { image.hidden = true; };
 		image.addEventListener('error', fallback);
 		if (image.complete && !image.naturalWidth) fallback();
-	});
+	}
+	document.querySelectorAll('.efc-cover img').forEach(watchCover);
 	// A mail reader prefetching a link must never change a subscription.
 	const manage = document.querySelector('.efc-alert-manage');
 	const match = location.hash.match(/^#efc-(confirm|unsubscribe|attend|leave)=((?:\d+\.)?[a-f0-9]{64}\.[a-f0-9]{64})$/);
@@ -106,6 +107,78 @@
 		map.parentElement.addEventListener('toggle', draw);
 		draw();
 	});
+
+	const picker = document.querySelector('.efc-kinds select');
+	picker?.addEventListener('change', () => picker.form.submit());
+	const follow = document.querySelector('#efc-follow');
+	const channels = follow?.querySelector('.efc-channels');
+	if (channels) {
+		const buttons = [...channels.querySelectorAll('button')];
+		function select(active) {
+			for (const button of buttons) {
+				button.setAttribute('aria-pressed', String(button === active));
+				document.getElementById(button.getAttribute('aria-controls')).hidden = button !== active;
+			}
+		}
+		for (const button of buttons) button.addEventListener('click', () => select(button));
+		select(buttons[0]);
+		channels.hidden = false;
+		document.querySelector('.efc-notify')?.addEventListener('click', event => {
+			event.preventDefault();
+			follow.open = true;
+			select(buttons[0]);
+			const prefs = follow.querySelector('.efc-preferences');
+			if (picker?.value) {
+				for (const box of prefs.querySelectorAll('input[name="kinds[]"]')) box.checked = box.value === picker.value;
+				prefs.open = true;
+			}
+			follow.querySelector('input[type=email]').focus();
+		});
+	}
+	if (follow) {
+		document.addEventListener('click', event => {
+			if (!follow.contains(event.target) && !event.target.closest('.efc-notify')) follow.open = false;
+		});
+		document.addEventListener('keydown', event => {
+			if (event.key === 'Escape' && follow.open) {
+				follow.open = false;
+				follow.querySelector('summary').focus();
+			}
+		});
+	}
+
+	// Keep ordinary pagination as the fallback for direct page links and failed requests.
+	const past = document.querySelector('#efc-past');
+	const more = past?.querySelector('.efc-pagination');
+	if (more && !more.querySelector('.prev') && more.querySelector('.next')) {
+		more.classList.add('efc-load');
+		more.addEventListener('click', async event => {
+			const link = event.target.closest('.next');
+			if (!link || event.metaKey || event.ctrlKey || event.shiftKey || link.origin !== location.origin) return;
+			event.preventDefault();
+			if (more.hasAttribute('aria-busy')) return;
+			more.setAttribute('aria-busy', 'true');
+			try {
+				const response = await fetch(link.href);
+				if (!response.ok) throw Error();
+				const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+				const rows = doc.querySelectorAll('#efc-past .efc-row');
+				if (!rows.length) throw Error();
+				const next = doc.querySelector('#efc-past .efc-pagination .next');
+				past.querySelector('ul').append(...rows);
+				rows.forEach(row => row.querySelectorAll('img').forEach(watchCover));
+				const count = past.querySelector('.efc-count');
+				if (count) count.textContent = past.querySelectorAll('.efc-row').length;
+				if (next && next.href !== link.href) link.href = next.href;
+				else more.hidden = true;
+				rows[0].querySelector('summary').focus();
+			} catch {
+				location.assign(link.href);
+			} finally {
+				more.removeAttribute('aria-busy');
+			}
+		});
+	}
 
 	const panel = document.querySelector('.efc-panel');
 	if (!panel) return;

@@ -7,14 +7,18 @@ $efc_webcal = preg_replace( '#^https?://#i', 'webcal://', $efc_feed );
 $efc_google = 'https://calendar.google.com/calendar/render?cid=' . rawurlencode( $efc_webcal );
 $efc_outlook = 'https://outlook.live.com/calendar/0/addcalendar?url=' . rawurlencode( $efc_feed ) . '&name=' . rawurlencode( get_bloginfo( 'name' ) );
 ?>
-<details class="efc-subscribe">
+<details class="efc-subscribe" id="efc-follow">
 	<summary>
 		<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M18 9a6 6 0 10-12 0c0 5-2.6 6-2.6 8h17.2C20.6 15 18 14 18 9ZM10 21h4M12 2v1"/></svg>
 		<?php esc_html_e( 'Follow events', 'event-feed-calendar' ); ?>
 	</summary>
 	<div class="efc-follow">
 	<?php if ( $efc_settings['email_alerts'] ) : ?>
-		<section class="efc-alert-signup">
+		<div class="efc-channels" hidden>
+			<button type="button" aria-pressed="true" aria-controls="efc-mail"><?php esc_html_e( 'Email', 'event-feed-calendar' ); ?></button>
+			<button type="button" aria-pressed="false" aria-controls="efc-sync"><?php esc_html_e( 'Calendar subscription', 'event-feed-calendar' ); ?></button>
+		</div>
+		<section class="efc-alert-signup" id="efc-mail">
 			<h2><?php esc_html_e( 'Email alerts', 'event-feed-calendar' ); ?></h2>
 			<form class="efc-alert-form" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" method="post">
 				<input type="hidden" name="action" value="efc_alerts">
@@ -49,7 +53,7 @@ $efc_outlook = 'https://outlook.live.com/calendar/0/addcalendar?url=' . rawurlen
 			</form>
 		</section>
 	<?php endif; ?>
-	<section class="efc-panel">
+	<section class="efc-panel" id="efc-sync">
 		<h2><?php esc_html_e( 'Subscribe to calendar', 'event-feed-calendar' ); ?></h2>
 		<p><?php esc_html_e( 'New events and changes appear automatically when your calendar app refreshes. This can take several hours.', 'event-feed-calendar' ); ?></p>
 		<div class="efc-links">

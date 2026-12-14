@@ -455,3 +455,21 @@ msgstr "Du har bekreftet valgene dine for e-postvarsler."
 
 msgid "Paste the copied link in Messenger."
 msgstr "Lim inn den kopierte lenken i Messenger."
+
+msgid "Notify me"
+msgstr "Få varsel"
+
+msgid "of"
+msgstr "av"
+
+msgid "Email"
+msgstr "E-post"
+
+msgid "Calendar subscription"
+msgstr "Kalender"
+
+msgid "Show more activities"
+msgstr "Vis flere aktiviteter"
+
+msgid "Explicit cancellations apply immediately. Past events stay published if missing. Future events must be missing from two complete, nonempty imports."
+msgstr "Avlysninger behandles med en gang. Tidligere aktiviteter forblir publisert selv om de mangler i kilden. Kommende aktiviteter må mangle i to fullstendige importer med innhold."

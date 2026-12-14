@@ -370,7 +370,7 @@ final class EFC_Calendar {
 				'total'     => $pages,
 				'type'      => 'plain',
 				'prev_text' => '&laquo;',
-				'next_text' => 'past' === $mode ? __( 'Show more', 'event-feed-calendar' ) : '&raquo;',
+				'next_text' => 'past' === $mode ? __( 'Show more activities', 'event-feed-calendar' ) : '&raquo;',
 			 ) )
 			);
 		}
@@ -405,6 +405,7 @@ final class EFC_Calendar {
 			'title'  => $post ? $post->post_title : '',
 			'url'    => get_permalink( $post_id ),
 			'when'   => $details['when'],
+			'brief'  => self::event_date_range_html( $post_id, true ),
 			'venue'  => $post && $post->post_title === $venue ? '' : $venue,
 			'cats'   => $details['cats'],
 			'excerpt' => $post ? get_the_excerpt( $post ) : '',
@@ -441,7 +442,7 @@ final class EFC_Calendar {
 	 * @param int $post_id
 	 * @return string
 	 */
-	public static function event_date_range_html( $post_id ) {
+	public static function event_date_range_html( $post_id, $brief = false ) {
 		$s  = (string) get_post_meta( $post_id, '_ef_start_local', true );
 		$e  = (string) get_post_meta( $post_id, '_ef_end_local', true );
 		$tz = (string) get_post_meta( $post_id, '_ef_tz', true );
@@ -462,7 +463,11 @@ final class EFC_Calendar {
 
 		$site_tz = wp_timezone();
 		$same_day = substr( $s, 0, 10 ) === substr( $e, 0, 10 );
-		$out = self::format_dt( $s, $tz, 'D j M Y, H:i' );
+		$format = 'D j M Y, H:i';
+		if ( $brief && $same_day ) {
+			$format = substr( $s, 0, 4 ) === wp_date( 'Y' ) ? 'l · H:i' : 'l Y · H:i';
+		}
+		$out = self::format_dt( $s, $tz, $format );
 		if ( $e && $e !== $s ) {
 			if ( $same_day ) {
 				$out .= ' &ndash; ' . self::format_dt( $e, $tz, 'H:i' );

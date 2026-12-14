@@ -881,7 +881,7 @@ final class EFC_Admin {
 								<option value="trash" <?php selected( $settings['removal'], 'trash' ); ?>><?php esc_html_e( 'Move to trash', 'event-feed-calendar' ); ?></option>
 								<option value="leave" <?php selected( $settings['removal'], 'leave' ); ?>><?php esc_html_e( 'Leave untouched', 'event-feed-calendar' ); ?></option>
 							</select>
-							<p class="description"><?php esc_html_e( 'Applied when an event is deleted from the source calendar, or a recurring instance is cancelled.', 'event-feed-calendar' ); ?></p>
+							<p class="description"><?php esc_html_e( 'Explicit cancellations apply immediately. Past events stay published if missing. Future events must be missing from two complete, nonempty imports.', 'event-feed-calendar' ); ?></p>
 						</td>
 					</tr>
 					<tr>

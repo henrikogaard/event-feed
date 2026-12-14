@@ -63,7 +63,8 @@ final class EFC_Importer {
 				$feed['id'],
 				$feed['category'],
 				$settings,
-				true
+				true,
+				$source['snapshot'] ?? ''
 			);
 			if ( $report['summary']['ok'] && ! empty( $source['history'] ) ) {
 				self::backfill_covers( $source['history'], $settings['image_hosts'] );
@@ -183,7 +184,8 @@ final class EFC_Importer {
 			$result['history'] = $history['occurrences'];
 		}
 		$result['calendar_name'] = $parsed['calendar_name'];
-		$result['truncated']     = $parsed['truncated'];
+		$result['truncated'] = self::incomplete( $body, $parsed );
+		$result['snapshot'] = self::snapshot_id( $body );
 		return $result;
 	}
 
@@ -239,7 +241,17 @@ final class EFC_Importer {
 		foreach ( $parsed['warnings'] as $w ) {
 			self::log( $w, 'warning' );
 		}
-		return self::import_parsed( $parsed['occurrences'], $parsed['truncated'], $parsed['calendar_name'], $feed_id, $category, $settings, $sweep );
+		return self::import_parsed( $parsed['occurrences'], self::incomplete( $ics, $parsed ), $parsed['calendar_name'], $feed_id, $category, $settings, $sweep, self::snapshot_id( $ics ) );
+	}
+
+	private static function incomplete( $body, $parsed ) {
+		return $parsed['truncated'] || ! empty( $parsed['warnings'] )
+			|| preg_match( '/^X-EFC-PARTIAL:TRUE\s*$/mi', $body )
+			|| ! preg_match( '/^END:VCALENDAR\s*$/mi', $body );
+	}
+
+	private static function snapshot_id( $body ) {
+		return preg_match( '/^X-EFC-SNAPSHOT:(\d+)\s*$/mi', $body, $match ) ? $match[1] : '';
 	}
 
 	/**
@@ -252,9 +264,10 @@ final class EFC_Importer {
 	 * @param string $category
 	 * @param array  $settings
 	 * @param bool   $sweep
+	 * @param string $snapshot Optional source revision for repeated reads.
 	 * @return array Summary: ok, total, created, updated, skipped, removed, errors, error
 	 */
-	public static function import_parsed( array $occurrences, $truncated, $calendar_name, $feed_id, $category, array $settings, $sweep = true ) {
+	public static function import_parsed( array $occurrences, $truncated, $calendar_name, $feed_id, $category, array $settings, $sweep = true, $snapshot = '' ) {
 		$summary = array(
 			'ok'       => 1,
 			'total'    => 0,
@@ -313,8 +326,14 @@ final class EFC_Importer {
 			$sweep = false;
 		}
 
-		// Sweep: registry keys inside the emission window that were not
-		// seen in this run correspond to events that left the source.
+		// Missing items are weaker evidence than explicit STATUS:CANCELLED.
+		// Empty, partial, failed and manual runs never advance a withdrawal.
+		$pending = array();
+		$previous = $state[ $feed_id ]['missing'] ?? array();
+		$hold = $truncated || ! $total;
+		if ( $sweep && $hold && $registry ) {
+			self::log( 'Empty or incomplete feed. Missing events kept.', 'warning' );
+		}
 		$win_s = $window_start->getTimestamp();
 		$win_e = $window_end->getTimestamp();
 		$active_ids = array_flip( $seen );
@@ -336,18 +355,23 @@ final class EFC_Importer {
 			if ( $key_ts < $win_s || $key_ts > $win_e ) {
 				continue;
 			}
-			if ( $truncated ) {
-				// Expansion hit the occurrence cap; assume nothing left the feed.
-				$seen[ $key ] = $post_id;
+			$seen[ $key ] = $post_id;
+			if ( $hold || (int) get_post_meta( $post_id, '_ef_start_ts', true ) <= $now->getTimestamp() ) {
+				continue;
+			}
+			if ( ! isset( $previous[ $key ] ) || ( '' !== $snapshot && $previous[ $key ] === $snapshot ) ) {
+				$pending[ $key ] = $snapshot;
 				continue;
 			}
 			if ( self::remove_post( $post_id, $settings['removal'] ) ) {
+				unset( $seen[ $key ] );
 				$summary['removed']++;
 			}
 		}
 
 		$state[ $feed_id ] = array(
 			'posts' => $seen,
+			'missing' => $pending,
 			'last'  => array(
 				't'       => time(),
 				'ok'      => $summary['ok'],
@@ -362,7 +386,7 @@ final class EFC_Importer {
 		);
 		update_option( self::OPT_STATE, $state );
 
-		if ( $summary['ok'] && $total > 0 ) {
+		if ( $summary['ok'] && ( $total || $registry ) ) {
 			self::log(
 				sprintf(
 					'Source %1$s: %2$d events in feed - %3$d created, %4$d updated, %5$d unchanged, %6$d removed.',

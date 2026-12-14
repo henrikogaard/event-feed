@@ -144,7 +144,7 @@ final class EFC_Bulletins {
 		foreach ( $job['events'] as $e ) {
 			if ( ! empty( $e['cancelled'] ) ) {
 				if ( ! self::snapshot( $e['event'] ) ) $events[] = $e;
-			} elseif ( EFC_Hub::open( $e['event'] ) && $e['start'] == get_post_meta( $e['event'], '_ef_start_ts', true ) ) {
+			} elseif ( ( 'changes' === $type || EFC_Hub::open( $e['event'] ) ) && $e['start'] == get_post_meta( $e['event'], '_ef_start_ts', true ) ) {
 				$current = self::snapshot( $e['event'] );
 				if ( $current ) {
 					if ( 'changes' === $type ) $current['kinds'] = $e['kinds'];

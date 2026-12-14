@@ -93,7 +93,16 @@ get_header();
 			require EFC_PATH . 'templates/schedule.php';
 		}
 		require EFC_PATH . 'templates/toolbar.php';
-		if ( ! $efc_notice || $efc_data['rows'] ) {
+		if ( $efc_upcoming && ! $efc_data['rows'] ) {
+			?>
+			<div class="efc-quiet">
+				<span><svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M8 15h1m5 0h1"/></svg><?php echo $efc_search ? esc_html__( 'No events found.', 'event-feed-calendar' ) : esc_html__( 'No upcoming events.', 'event-feed-calendar' ); ?></span>
+				<?php if ( $efc_settings['email_alerts'] ) : ?>
+					<a class="efc-notify" href="#efc-follow"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 9a6 6 0 10-12 0c0 5-2.6 6-2.6 8h17.2C20.6 15 18 14 18 9ZM10 21h4M12 2v1"/></svg><?php esc_html_e( 'Notify me', 'event-feed-calendar' ); ?></a>
+				<?php endif; ?>
+			</div>
+			<?php
+		} else {
 			$efc_data['featured'] = $efc_upcoming && 1 === $efc_page;
 			EFC_Calendar::list_markup( $efc_data );
 		}
@@ -103,9 +112,10 @@ get_header();
 				require EFC_PATH . 'templates/schedule.php';
 			}
 			$efc_past = EFC_Calendar::list_data( $efc_filters + array(
-				'mode' => 'past', 'per_page' => 6, 'page' => max( 1, absint( $_GET['efpast'] ?? 1 ) ),
+				'mode' => 'past', 'per_page' => 4, 'page' => max( 1, absint( $_GET['efpast'] ?? 1 ) ),
 			) );
 			if ( $efc_past['rows'] ) {
+				$efc_past['progressive'] = true;
 				echo '<div id="efc-past">';
 				EFC_Calendar::list_markup( $efc_past );
 				echo '</div>';

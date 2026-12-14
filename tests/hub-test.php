@@ -75,6 +75,7 @@ hub_check( false !== strpos( $single, 'efc-rsvp' ) && false !== strpos( $single,
 $archive = hub_render( 'archive' );
 hub_check( false !== strpos( $archive, 'efc-feature' ) && false !== strpos( $archive, 'data-points=' ) && false !== strpos( $archive, 'Følg aktiviteter' ) && false !== strpos( $archive, 'name="frequency"' ), 'featured event, map and follow panel' );
 hub_check( false === strpos( $archive . $single, 'visitor@example.test' ), 'private guest email kept out of public markup' );
+hub_check( false !== strpos( $archive, 'efc-channels' ) && false !== strpos( $archive, '<select name="efkind"' ), 'compact follow menu and activity picker' );
 $guest = array( 'event' => $id, 'efc_email' => 'visitor@example.test' );
 hub_post( 'rsvp', $guest );
 $confirm = token_for( 'attend' );
@@ -125,6 +126,7 @@ hub_check( 2 === count( $mail ), 'no signup on unpublished event' );
 
 $archive = hub_render( 'archive' );
 hub_check( false !== strpos( $archive, 'efc-diving' ) && false === strpos( $archive, 'efc-feature' ) && false === strpos( $archive, 'data-points=' ), 'schedule when empty with no unpublished map entries' );
+hub_check( false !== strpos( $archive, 'efc-notify' ), 'notification action in empty list' );
 $past = wp_insert_post( array( 'post_type' => 'ef_event', 'post_status' => 'publish', 'post_title' => 'Past walk',
 	'meta_input' => array( '_ef_start_ts' => time() - 1800, '_ef_end_ts' => time() - 1200 ) ) );
 $image = wp_insert_attachment( array( 'post_mime_type' => 'image/jpeg', 'post_title' => 'Walk photo', 'post_status' => 'inherit' ), 'walk.jpg', $past );
@@ -137,6 +139,49 @@ $future = wp_insert_post( array( 'post_type' => 'ef_event', 'post_status' => 'pu
 $mail = array();
 EFC_Alerts::deliver( $future );
 hub_check( 1 === count( $mail ) && 'instant@example.test' === $mail[0]['to'], 'weekly and unrelated subscribers skipped on publication' );
+$mail = array();
+wp_update_post( array( 'ID' => $future, 'meta_input' => array( '_ef_start_ts' => time() - 60 ) ) );
+EFC_Bulletins::changed( $future );
+hub_check( 1 === count( $mail ), 'event moved earlier still sends change after revised start' );
+
+$feed = uniqid();
+$calendar = static function ( $names, $revision, $partial = false ) use ( $feed ) {
+	$ics = "BEGIN:VCALENDAR\nVERSION:2.0\nX-EFC-SNAPSHOT:$revision\n";
+	if ( $partial ) $ics .= "X-EFC-PARTIAL:TRUE\n";
+	foreach ( $names as $name ) {
+		$when = gmdate( 'Ymd', time() + ( 'old' === $name ? -2 : 2 ) * DAY_IN_SECONDS );
+		$ics .= "BEGIN:VEVENT\nUID:$feed-$name\nDTSTART:{$when}T120000Z\nSUMMARY:Walk $name\nEND:VEVENT\n";
+	}
+	return $ics . 'END:VCALENDAR';
+};
+$import = static function ( $names, $revision, $partial = false ) use ( $feed, $calendar, $settings ) {
+	return EFC_Importer::import_content( $calendar( $names, $revision, $partial ), $feed, '', $settings );
+};
+$import( array( 'old', 'current', 'other' ), 1 );
+$ids = get_option( EFC_Importer::OPT_STATE )[ $feed ]['posts'];
+foreach ( $ids as $entry ) {
+	EFC_Alerts::deliver( $entry );
+	$by_name[ get_the_title( $entry ) ] = $entry;
+}
+$old_event = $by_name['Walk old'];
+$current = $by_name['Walk current'];
+$mail = array();
+foreach ( array( 2, 3 ) as $revision ) $import( array( 'other' ), $revision, true );
+EFC_Bulletins::changed( $current );
+hub_check( 'publish' === get_post_status( $current ) && ! $mail, 'partial feeds never withdraw or send false cancellations' );
+$import( array( 'other' ), 4 );
+$import( array( 'other' ), 4 );
+hub_check( 'publish' === get_post_status( $current ), 'same cached snapshot is one omission' );
+$import( array( 'other', 'current' ), 5 );
+$import( array( 'other' ), 6 );
+hub_check( 'publish' === get_post_status( $current ), 'reappearance resets absence' );
+$import( array( 'other' ), 7 );
+EFC_Bulletins::changed( $current );
+hub_check( 'draft' === get_post_status( $current ) && 1 === count( $mail ), 'two distinct complete omissions cause one withdrawal notice' );
+hub_check( 'publish' === get_post_status( $old_event ), 'completed history survives repeated omissions' );
+$cancelled = str_replace( 'SUMMARY:Walk old', "STATUS:CANCELLED\nSUMMARY:Walk old", $calendar( array( 'old', 'other' ), 8 ) );
+EFC_Importer::import_content( $cancelled, $feed, '', $settings );
+hub_check( 'draft' === get_post_status( $old_event ), 'explicit cancellation of retained occurrence respected' );
 $hash = hash_hmac( 'sha256', 'instant@example.test', get_option( 'efc_alert_key' ) );
 delete_transient( 'efc_cooldown_' . $hash );
 hub_post( 'signup', array( 'efc_email' => 'instant@example.test', 'efc_preferences' => '1', 'frequency' => 'weekly' ) );
