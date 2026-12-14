@@ -38,7 +38,15 @@ foreach ( array( 'EFC_Importer', 'EFI_Importer' ) as $class ) {
 	verify_calendar( 'publish' === get_post_status( $post_id ), "$class moved event survives sweep" );
 	$summary = $class::import_content( '<html>Service unavailable</html>', $id, '', $settings );
 	verify_calendar( ! $summary['ok'] && 'publish' === get_post_status( $post_id ), "$class malformed feed preserves posts" );
-	$class::import_content( "BEGIN:VCALENDAR\nVERSION:2.0\nEND:VCALENDAR", $id, '', $settings );
+	$empty = "BEGIN:VCALENDAR\nVERSION:2.0\nEND:VCALENDAR";
+	$class::import_content( $empty, $id, '', $settings );
+	if ( 'EFC_Importer' === $class ) {
+		verify_calendar( 'publish' === get_post_status( $post_id ), 'empty calendar cannot withdraw an event' );
+		$other = str_replace( "UID:$id", "UID:other-$id", $ics );
+		$class::import_content( $other, $id, '', $settings );
+		verify_calendar( 'publish' === get_post_status( $post_id ), 'first successful omission held' );
+		$class::import_content( $other, $id, '', $settings );
+	}
 	verify_calendar( 'draft' === get_post_status( $post_id ), "$class valid deletion" );
 	$class::import_content( str_replace( '120000Z', '130000Z', $ics ), $id, '', $settings );
 	verify_calendar( 'publish' === get_post_status( $post_id ), "$class reappearance restores visibility" );
@@ -150,7 +158,8 @@ $full = EFC_Calendar::calendar_ics();
 verify_calendar( false !== strpos( $full, 'DTEND;VALUE=DATE:20270117' ) && false !== strpos( $full, $uid[0] ), 'manual all-day event with exclusive end alongside import' );
 verify_calendar( max( array_map( 'strlen', explode( "\r\n", $full ) ) ) <= 75 && preg_match( '//u', $full ) && "END:VCALENDAR\r\n" === substr( $full, -15 ), 'UTF-8 folding and final CRLF' );
 wp_update_post( array( 'ID' => $manual, 'post_password' => 'test' ) );
-EFC_Importer::import_content( "BEGIN:VCALENDAR\nVERSION:2.0\nEND:VCALENDAR", $label, '', $settings );
+$withdrawal = str_replace( array( '120000Z', 'END:VEVENT' ), array( '130000Z', "STATUS:CANCELLED\nEND:VEVENT" ), $ics );
+EFC_Importer::import_content( $withdrawal, $label, '', $settings );
 verify_calendar( '' === EFC_Calendar::calendar_ics( $manual ) && '' === EFC_Calendar::calendar_ics( $event ) && false === strpos( EFC_Calendar::calendar_ics(), $label ), 'removed and protected events disappear from both exports' );
 verify_calendar( EFC_Admin::import_problem( array( 'ok' => false ), 1800 ) && EFC_Admin::import_problem( array( 'ok' => true, 't' => time() - 7200 ), 1800 ) && ! EFC_Admin::import_problem( array( 'ok' => true, 't' => time() ), 1800 ), 'warn only for failed or overdue runs' );
 exit( empty( $GLOBALS['failed'] ) ? 0 : 1 );

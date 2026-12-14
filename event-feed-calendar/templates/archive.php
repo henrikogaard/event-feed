@@ -68,27 +68,10 @@ get_header();
 		<h1><?php echo is_tax() ? esc_html( single_term_title( '', false ) ) : esc_html__( 'Events', 'event-feed-calendar' ); ?></h1>
 		<?php require EFC_PATH . 'templates/subscribe.php'; ?>
 	</div>
-	<form class="efc-search" action="<?php echo esc_url( EFC_Calendar::archive_url() ); ?>" method="get">
-		<input type="hidden" name="efview" value="list" />
-		<input type="search" name="efq" aria-label="<?php esc_attr_e( 'Search events', 'event-feed-calendar' ); ?>" placeholder="<?php esc_attr_e( 'Search events', 'event-feed-calendar' ); ?>" value="<?php echo esc_attr( $efc_search ); ?>" />
-		<?php if ( $efc_kinds ) : ?>
-			<select name="efkind" aria-label="<?php esc_attr_e( 'Activity type', 'event-feed-calendar' ); ?>">
-				<option value=""><?php esc_html_e( 'All events', 'event-feed-calendar' ); ?></option>
-				<?php foreach ( $efc_kinds as $efc_key => $efc_label ) : ?>
-					<option value="<?php echo esc_attr( $efc_key ); ?>" <?php selected( $efc_key, $efc_kind ); ?>><?php echo esc_html( $efc_label ); ?></option>
-				<?php endforeach; ?>
-			</select>
-		<?php endif; ?>
-		<input type="date" name="efday" aria-label="<?php esc_attr_e( 'Date', 'event-feed-calendar' ); ?>" value="<?php echo esc_attr( $efc_day ); ?>" />
-		<button type="submit"><?php esc_html_e( 'Search', 'event-feed-calendar' ); ?></button>
-	</form>
-	<div class="efc-viewswitch">
-		<a class="<?php echo 'grid' === $efc_view ? 'active' : ''; ?>" href="<?php echo esc_url( add_query_arg( 'efview', 'grid', $efc_base ) ); ?>"><?php esc_html_e( 'Calendar', 'event-feed-calendar' ); ?></a>
-		<a class="<?php echo 'list' === $efc_view && ! $efc_day ? 'active' : ''; ?>" href="<?php echo esc_url( add_query_arg( 'efview', 'list', $efc_base ) ); ?>"><?php esc_html_e( 'Upcoming', 'event-feed-calendar' ); ?></a>
-		<a class="<?php echo $efc_day ? 'active' : ''; ?>" href="<?php echo esc_url( add_query_arg( array( 'efview' => 'list', 'efday' => wp_date( 'Y-m-d' ) ), $efc_base ) ); ?>"><?php esc_html_e( 'Today', 'event-feed-calendar' ); ?></a>
-	</div>
+	<?php require EFC_PATH . 'templates/alerts.php'; ?>
 	<?php
 	if ( 'grid' === $efc_view ) {
+		require EFC_PATH . 'templates/toolbar.php';
 		$efc_data = EFC_Calendar::month_data( $efc_ym, $efc_filters );
 		if ( $efc_data ) {
 			EFC_Calendar::grid_markup( $efc_data );
@@ -104,25 +87,35 @@ get_header();
 		$efc_data = EFC_Calendar::list_data( $efc_filters + array(
 			'mode' => $efc_mode, 'ym' => $efc_ym, 'ymd' => $efc_day, 'page' => $efc_page, 'days' => 366 * 3,
 		) );
-		EFC_Calendar::list_markup( $efc_data );
-		if ( 'upcoming' === $efc_mode ) {
-			if ( $efc_settings['notice_title'] && ! is_tax() && ! $efc_search && ( ! $efc_kind || $efc_settings['notice_filter'] === $efc_kind ) ) {
-				?>
-				<section class="efc-schedule">
-					<h2><?php echo esc_html( $efc_settings['notice_title'] ); ?></h2>
-					<?php foreach ( array_filter( explode( "\n", $efc_settings['notice_times'] ) ) as $efc_slot ) :
-						$efc_parts = array_map( 'trim', explode( '|', $efc_slot, 2 ) );
-						?>
-						<div><strong><?php echo esc_html( $efc_parts[0] ); ?></strong> <?php echo esc_html( $efc_parts[1] ?? '' ); ?></div>
-					<?php endforeach; ?>
-					<?php echo wp_kses_post( wpautop( $efc_settings['notice_text'] ) ); ?>
-				</section>
-				<?php
+		$efc_upcoming = 'upcoming' === $efc_mode;
+		$efc_notice = $efc_upcoming && $efc_settings['notice_title'] && ! is_tax() && ! $efc_search && ( ! $efc_kind || $efc_settings['notice_filter'] === $efc_kind );
+		if ( $efc_notice && ! $efc_data['rows'] ) {
+			require EFC_PATH . 'templates/schedule.php';
+		}
+		require EFC_PATH . 'templates/toolbar.php';
+		if ( $efc_upcoming && ! $efc_data['rows'] ) {
+			?>
+			<div class="efc-quiet">
+				<span><svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M8 15h1m5 0h1"/></svg><?php echo $efc_search ? esc_html__( 'No events found.', 'event-feed-calendar' ) : esc_html__( 'No upcoming events.', 'event-feed-calendar' ); ?></span>
+				<?php if ( $efc_settings['email_alerts'] ) : ?>
+					<a class="efc-notify" href="#efc-follow"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 9a6 6 0 10-12 0c0 5-2.6 6-2.6 8h17.2C20.6 15 18 14 18 9ZM10 21h4M12 2v1"/></svg><?php esc_html_e( 'Notify me', 'event-feed-calendar' ); ?></a>
+				<?php endif; ?>
+			</div>
+			<?php
+		} else {
+			$efc_data['featured'] = $efc_upcoming && 1 === $efc_page;
+			EFC_Calendar::list_markup( $efc_data );
+		}
+		if ( $efc_upcoming ) {
+			EFC_Hub::map( $efc_data['rows'] );
+			if ( $efc_notice && $efc_data['rows'] ) {
+				require EFC_PATH . 'templates/schedule.php';
 			}
 			$efc_past = EFC_Calendar::list_data( $efc_filters + array(
-				'mode' => 'past', 'per_page' => 6, 'page' => max( 1, absint( $_GET['efpast'] ?? 1 ) ),
+				'mode' => 'past', 'per_page' => 4, 'page' => max( 1, absint( $_GET['efpast'] ?? 1 ) ),
 			) );
 			if ( $efc_past['rows'] ) {
+				$efc_past['progressive'] = true;
 				echo '<div id="efc-past">';
 				EFC_Calendar::list_markup( $efc_past );
 				echo '</div>';
