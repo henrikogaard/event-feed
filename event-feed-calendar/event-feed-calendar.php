@@ -32,6 +32,7 @@ require_once EFC_PATH . 'includes/class-shortcodes.php';
 require_once EFC_PATH . 'includes/class-widget.php';
 require_once EFC_PATH . 'includes/class-admin.php';
 require_once EFC_PATH . 'includes/class-alerts.php';
+require_once EFC_PATH . 'includes/class-subscribers.php';
 
 final class EFC_Plugin {
 
@@ -46,6 +47,7 @@ final class EFC_Plugin {
 		EFC_Calendar::init();
 		EFC_Shortcodes::init();
 		EFC_Alerts::init();
+		EFC_Subscribers::init();
 
 		if ( is_admin() ) {
 			EFC_Admin::init();

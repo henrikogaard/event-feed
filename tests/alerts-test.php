@@ -196,5 +196,128 @@ run_alert( $batch );
 $recipients = array_column( $messages, 'to' );
 check_alert( count( $messages ) === 21 && count( array_unique( $recipients ) ) === 21
 	&& ! in_array( 'late@example.test', $recipients, true ), 'remaining recipients included once and no retroactive delivery' );
+check_alert( class_exists( 'EFC_Subscribers' ), 'subscriber management available' );
+
+function subscribers_page( $view, $search = '', $page = 1 ) {
+	$_GET = array( 'view' => $view );
+	$_POST = array( 'efc_search' => $search, 'efc_page' => $page );
+	ob_start();
+	try {
+		EFC_Subscribers::render();
+		return ob_get_contents();
+	} finally {
+		ob_end_clean();
+		$_GET = $_POST = array();
+	}
+}
+function manage_subscriber( $op, $email = '', $id = '', $nonce = null, $method = 'POST' ) {
+	$_SERVER['REQUEST_METHOD'] = $method;
+	$_POST = array(
+		'operation' => $op, 'email' => $email, 'subscriber' => $id,
+		'_efc_nonce' => $nonce ?? wp_create_nonce( 'efc_' . $op ),
+	);
+	try {
+		do_action( 'admin_post_efc_manage_subscribers' );
+	} catch ( RuntimeException $result ) {
+		return $result->getMessage();
+	} finally {
+		$_POST = array();
+	}
+	return '';
+}
+function removal_nonce( $html ) {
+	preg_match( '/name="subscriber"[^>]+>\s*<input type="hidden" name="_efc_nonce" value="([^"]+)"/', $html, $match );
+	return $match[1] ?? '';
+}
+$history = get_option( 'efc_history_' . $batch );
+check_alert( 21 === $history['accepted'] && 0 === $history['failed'] && $history['last'] && false === strpos( serialize( $history ), '@' ), 'history aggregates both batches without storing addresses' );
+$accept_mail = false;
+$rejected = future_event( array( 'post_title' => 'Cancelled mail' ) );
+run_alert( $rejected );
+$failed = get_option( 'efc_history_' . $rejected );
+check_alert( 0 === $failed['accepted'] && 20 === $failed['failed'], 'failed attempts counted separately' );
+$accept_mail = true;
+run_alert( $rejected );
+do_action( 'efc_notify', $rejected );
+$failed = get_option( 'efc_history_' . $rejected );
+check_alert( 2 === $failed['accepted'] && 20 === $failed['failed'], 'mixed results survive the next batch and replay' );
+$messages = array();
+wp_set_current_user( 0 );
+try {
+	subscribers_page( 'confirmed' );
+	check_alert( false, 'visitor unexpectedly reached list' );
+} catch ( RuntimeException $error ) {
+	check_alert( 'denied' === $error->getMessage(), 'subscriber page restricted' );
+}
+check_alert( ! has_action( 'admin_post_nopriv_efc_manage_subscribers' ) && 'denied' === manage_subscriber( 'export' ), 'anonymous CSV access denied' );
+wp_set_current_user( 1 );
+check_alert( 'denied' === manage_subscriber( 'invite', $address, '', 'bad' ) && 'denied' === manage_subscriber( 'invite', $address, '', null, 'GET' ) && ! $messages, 'management requires POST and nonce' );
+$invite = 'invite@example.test';
+$_SERVER['REMOTE_ADDR'] = '192.0.2.199';
+manage_subscriber( 'invite', $invite );
+manage_subscriber( 'invite', $invite );
+$code = mail_token( end( $messages ), 'confirm' );
+$id = substr( $code, 0, 64 );
+$pending = subscribers_page( 'pending', 'invite@' );
+check_alert( 1 === count( $messages ) && $code && false !== strpos( $pending, $invite ) && false !== strpos( $pending, 'Utløper' ) && false === strpos( subscribers_page( 'confirmed' ), $invite ), 'manual invitation rate limited, pending only and expiry visible' );
+$nonce = removal_nonce( $pending );
+check_alert( $nonce && 'denied' === manage_subscriber( 'cancel', '', $id, 'bad' ), 'cancel requires a record-specific nonce' );
+manage_subscriber( 'cancel', '', $id, $nonce );
+check_alert( false !== strpos( test_post( 'confirm', $code ), 'efc_alert=invalid' ) && false === strpos( subscribers_page( 'pending' ), $invite ), 'cancel invalidates the confirmation link' );
+$invite = 'new@example.test';
+manage_subscriber( 'invite', $invite );
+$code = mail_token( end( $messages ), 'confirm' );
+test_post( 'confirm', $code );
+$id = substr( $code, 0, 64 );
+$confirmed = subscribers_page( 'confirmed', 'NEW@' );
+check_alert( false !== strpos( $confirmed, $invite ) && false === strpos( $confirmed, 'late@example.test' ) && false === strpos( subscribers_page( 'pending' ), $invite ), 'confirmed address searchable without unrelated matches' );
+manage_subscriber( 'invite', 'stillpending@example.test' );
+$stream = fopen( 'php://temp', 'w+' );
+EFC_Subscribers::write_csv( $stream );
+rewind( $stream );
+$csv = stream_get_contents( $stream );
+fclose( $stream );
+check_alert( 24 === substr_count( $csv, "\n" ) && false !== strpos( $csv, $invite ) && false === strpos( $csv, 'stillpending' ) && false === strpos( $csv, $id ), 'full CSV contains confirmed addresses and dates only' );
+check_alert( false !== strpos( subscribers_page( 'history' ), 'Cancelled mail' ) && false === strpos( subscribers_page( 'history' ), '@example.test' ), 'event history visible without subscriber details' );
+check_alert( 'denied' === manage_subscriber( 'remove', '', $id, 'bad' ), 'invalid removal denied' );
+manage_subscriber( 'remove', '', $id, removal_nonce( $confirmed ) );
+check_alert( ! get_option( EFC_Alerts::PREFIX . $id ) && false === strpos( subscribers_page( 'confirmed' ), $invite ), 'admin unsubscribe removes confirmed record' );
+// Emulate a pending request created before the admin page was installed.
+$pending_id = substr( mail_token( end( $messages ), 'confirm' ), 0, 64 );
+$legacy = get_transient( 'efc_pending_' . $pending_id );
+unset( $legacy['expires'] );
+set_transient( 'efc_pending_' . $pending_id, $legacy, HOUR_IN_SECONDS );
+check_alert( false !== strpos( subscribers_page( 'pending' ), 'stillpending@example.test' ), 'legacy pending confirmation reads its existing timeout' );
+$old_id = hash_hmac( 'sha256', 'late@example.test', get_option( 'efc_alert_key' ) );
+check_alert( false !== strpos( subscribers_page( 'confirmed' ), 'late@example.test' ) && get_option( EFC_Alerts::PREFIX . $old_id ), 'prior subscriber stays confirmed' );
+$_SERVER['REMOTE_ADDR'] = '192.0.2.201';
+foreach ( array( '+test', 'next1', 'next2', 'next3' ) as $name ) {
+	manage_subscriber( 'invite', $name . '@example.test' );
+	test_post( 'confirm', mail_token( end( $messages ), 'confirm' ) );
+}
+$first_page = subscribers_page( 'confirmed', 'example.test' );
+$second_page = subscribers_page( 'confirmed', 'example.test', 2 );
+check_alert( 25 === substr_count( $first_page, 'name="subscriber"' ) && 1 === substr_count( $second_page, 'name="subscriber"' )
+	&& false === strpos( $first_page, 'subscriber1@example.test' ) && false !== strpos( $second_page, 'subscriber1@example.test' ), 'pagination retains the filter and has no overlapping rows' );
+$stream = fopen( 'php://temp', 'w+' );
+EFC_Subscribers::write_csv( $stream );
+rewind( $stream );
+$all = stream_get_contents( $stream );
+fclose( $stream );
+check_alert( 27 === substr_count( $all, "\n" ) && false !== strpos( $all, "'+test@example.test" ), 'export includes all pages and escapes formula prefixes' );
+wp_using_ext_object_cache( true );
+$_SERVER['REMOTE_ADDR'] = '192.0.2.202';
+manage_subscriber( 'invite', 'cached@example.test' );
+$cached_code = mail_token( end( $messages ), 'confirm' );
+$cached_id = substr( $cached_code, 0, 64 );
+check_alert( false !== strpos( subscribers_page( 'pending' ), 'cached@example.test' ), 'pending requests are visible with external caching enabled' );
+test_post( 'confirm', $cached_code );
+check_alert( ! get_option( 'efc_pending_ref_' . $cached_id ) && get_option( EFC_Alerts::PREFIX . $cached_id ), 'confirmation removes pending cache reference' );
+wp_using_ext_object_cache( false );
+$before = count( $messages );
+set_alerts( false );
+manage_subscriber( 'invite', 'disabled@example.test' );
+check_alert( $before === count( $messages ) && false === strpos( subscribers_page( 'pending' ), 'stillpending' ), 'disabled delivery blocks new invites and hides invalidated requests' );
 EFC_Alerts::uninstall();
-check_alert( ! get_option( 'efc_alert_key' ) && ! get_option( EFC_Alerts::PREFIX . substr( mail_token( end( $messages ), 'unsubscribe' ), 0, 64 ) ), 'uninstall removes subscriber records' );
+check_alert( ! get_option( 'efc_alert_key' ) && ! get_option( EFC_Alerts::PREFIX . $old_id )
+	&& ! get_option( 'efc_history_' . $batch ) && ! get_transient( 'efc_pending_' . $pending_id ), 'uninstall removes subscriber records and history' );

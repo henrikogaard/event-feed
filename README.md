@@ -132,6 +132,23 @@ and add `define( 'DISABLE_WP_CRON', true );` in `wp-config.php` if you like.
   It uses the most recently published public event or the calendar link if
   there are no events. It never signs anyone up or changes the delivery queue.
   WordPress acceptance does not confirm inbox delivery.
+- **Events → Subscribers** is limited to administrators with `manage_options`.
+  Search confirmed addresses by email, review confirmation dates, or export
+  the entire confirmed list as CSV. Search terms are submitted by POST.
+  The export includes email and confirmation time with the site UTC offset.
+  It contains personal data. Keep it private.
+- **Invite a subscriber** sends the same time-limited opt-in email as public
+  signup. The recipient must confirm. The **Pending** tab shows expiration
+  times and lets you cancel a request, invalidating its link. Removing a
+  confirmed subscriber stops further alerts. Both actions require confirmation.
+  Existing subscriptions are preserved. Pending requests created only in an
+  external object cache before this update cannot be listed, but their links
+  remain valid until expiry.
+- **Notification history** records the event ID, latest attempt and acceptance
+  times, and counts of accepted and failed attempts across batches. The
+  recipient count is the number attempted so far. History starts with the
+  first event alert after installation, excludes tests and invitations, and
+  contains no email addresses. WordPress acceptance does not prove delivery.
 - Alerts cover newly published upcoming events across the calendar. Each
   occurrence is a separate event. Edits, repeat imports, past events and
   legacy migration do not send alerts. Finish bulk imports before enabling
@@ -218,13 +235,14 @@ It checks event updates, interrupted imports, migration across batches,
 schedule recovery, translation, shortcodes and Oslo daylight saving time.
 Run the alerts suite on a fresh database with administrator ID 1. It captures
 mail through `pre_wp_mail`, exercises signup, confirmation, publication,
-batching and unsubscribe, and removes test subscriptions at the end.
+batching, unsubscribe, admin permissions, invitations, search, CSV export,
+removal and notification history. It removes test subscriptions at the end.
 Use the migration checks above to verify the real theme and feed separately.
 
 ## Uninstalling
 
 Deactivating keeps all data. Deleting the plugin removes only its own
-options (settings, feed registry, log and subscriptions). Events, venues and categories stay
+options (settings, feed registry, log, subscriptions and notification history). Events, venues and categories stay
 in the database.
 
 ## Files
@@ -238,6 +256,7 @@ event-feed-calendar/          # full standalone rewrite
   event-feed-calendar.php     # bootstrap, activation, cron, settings, source parsing
   includes/class-post-types.php
   includes/class-alerts.php   # opt-in subscriptions and event mail queue
+  includes/class-subscribers.php # subscriber management, CSV and notification history
   includes/class-grid.php     # pure month-grid math (CLI tested)
   includes/class-ics-parser.php
   includes/class-importer.php # source dispatch (ics/fb/html) + ef_event writes
@@ -249,6 +268,7 @@ event-feed-calendar/          # full standalone rewrite
   includes/class-shortcodes.php
   includes/class-widget.php
   includes/class-admin.php    # settings, meta box, columns, TEC migrator
+  templates/subscribers.php
   templates/archive.php
   templates/single-event.php
   assets/calendar.css
