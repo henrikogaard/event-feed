@@ -3,12 +3,15 @@
  * Plugin Name: Event Feed Calendar
  * Description: Standalone events calendar with automatic ICS / Google Calendar import, plus best-effort Facebook public-page and website (JSON-LD or CSS-selector) scraping. A clean-room replacement for The Events Calendar + Event Aggregator.
  * Version: 1.2.1
+ * Author: Henrik Øgård
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * License: GPL-2.0-or-later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: event-feed-calendar
  * Domain Path: /languages
+ *
+ * Copyright (C) 2026 Henrik Øgård
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
