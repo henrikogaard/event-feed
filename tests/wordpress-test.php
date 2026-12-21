@@ -132,6 +132,34 @@ $markup = ob_get_clean();
 foreach ( array( 'google.com/maps', 'facebook.com/events/1234', 'efc_event_ics', 'dive.jpg', 'Opprettet av Example Creator', 'Delt av Example Group' ) as $needle ) {
 	verify_calendar( false !== strpos( $markup, $needle ), "card includes $needle" );
 }
+verify_calendar( false !== strpos( $markup, wp_date( 'j M Y', strtotime( $start . 'T130000Z' ) ) ), 'ordinary cards include day, month and year together' );
+$display = static function ( $details, $post_id ) use ( $event ) {
+	if ( (int) $event === $post_id ) {
+		$details['attribution'] = 'Guest <group>';
+		$details['cats'] = '';
+	}
+	return $details;
+};
+wp_set_object_terms( $event, 'Source group', 'ef_event_cat' );
+add_filter( 'event_feed_calendar_event_details', $display, 10, 2 );
+$row = Event_Feed_Calendar::event_row( $event );
+verify_calendar( '' === $row['cats'] && 'Guest <group>' === $row['links']['attribution'], 'cards use the filtered categories and attribution' );
+ob_start();
+Event_Feed_Calendar::list_markup( array( 'rows' => array( $row ), 'pagination' => '' ) );
+$card = ob_get_clean();
+ob_start();
+Event_Feed_Calendar::details_markup( $row['links'] );
+$single = ob_get_clean();
+remove_filter( 'event_feed_calendar_event_details', $display, 10 );
+foreach ( array( $single, $card ) as $view ) {
+	verify_calendar( false !== strpos( $view, 'Guest &lt;group&gt;' ) && false === strpos( $view, 'Source group' ), 'escaped attribution replaces source categories' );
+}
+verify_calendar( false !== strpos( Event_Feed_Calendar::event_details( $event )['cats'], 'Source group' ), 'display filter leaves event categories intact' );
+verify_calendar( false !== strpos( $single, '>Park</a>' ) && false === strpos( $single, 'efc-address' ), 'duplicate address omitted while retaining the venue link' );
+$row['links']['venue']['address'] = '1 Main Street';
+ob_start();
+Event_Feed_Calendar::details_markup( $row['links'] );
+verify_calendar( false !== strpos( ob_get_clean(), '1 Main Street' ), 'distinct venue address preserved' );
 update_post_meta( $event, '_ef_credit_override', 'Local editor' );
 $details = Event_Feed_Calendar::event_details( $event );
 verify_calendar( array( 'Local editor' ) === $details['credits'], 'manual credit replaces imported names' );

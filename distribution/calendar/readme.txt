@@ -4,7 +4,7 @@ Tags: events, calendar, ics, rsvp, subscriptions
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.2
+Stable tag: 1.3.3
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -126,6 +126,10 @@ Only administrators see the two lists in the event editor. The waiting list foll
 
 == Changelog ==
 
+= 1.3.3 =
+* Shows the complete date on event cards and omits duplicate venue addresses.
+* Allows themes to label external events on cards and event pages.
+
 = 1.3.2 =
 * Limits waiting lists to events created in WordPress with the Waiting list option checked.
 * Disables local registration for Facebook events. Existing attendees and waiting list members can still withdraw.
@@ -140,5 +144,5 @@ Only administrators see the two lists in the event editor. The waiting list foll
 
 == Upgrade Notice ==
 
-= 1.3.2 =
+= 1.3.3 =
 Back up your site before switching. This package imports ICS only. Existing settings and events remain in place, but Facebook and website sources stop updating. Clear cached calendar pages after upgrading. Enable waiting lists individually on eligible events.

@@ -28,12 +28,15 @@ if ( ! defined( 'ABSPATH' ) ) {
 				<li class="efc-row<?php if ( $event_feed_calendar_feature ) echo ' efc-feature'; ?>">
 					<details <?php if ( $event_feed_calendar_feature ) echo 'open'; ?>>
 						<summary>
-							<span class="efc-date"><b><?php echo esc_html( $event_feed_calendar_row['day'] ); ?></b><?php echo esc_html( $event_feed_calendar_row['month'] ); ?></span>
+							<span class="efc-date" aria-hidden="true"><b><?php echo esc_html( $event_feed_calendar_row['day'] ); ?></b><?php echo esc_html( $event_feed_calendar_row['month'] ); ?></span>
 							<span class="efc-cover" aria-hidden="true">
 								<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6q2.5-3 5 0t5 0 5 0 5 0M2 12q2.5-3 5 0t5 0 5 0 5 0M2 18q2.5-3 5 0t5 0 5 0 5 0"/></svg>
 								<?php if ( $event_feed_calendar_photo ) : ?><img <?php if ( ! $event_feed_calendar_feature ) echo 'loading="lazy"'; ?> referrerpolicy="no-referrer" src="<?php echo esc_url( $event_feed_calendar_photo, array( 'https' ) ); ?>" alt="" /><?php endif; ?>
 							</span>
 							<span class="efc-row-main">
+								<?php if ( ! empty( $event_feed_calendar_row['links']['attribution'] ) ) : ?>
+									<span class="efc-attribution"><?php echo esc_html( $event_feed_calendar_row['links']['attribution'] ); ?></span>
+								<?php endif; ?>
 								<strong class="efc-row-title"><?php echo esc_html( $event_feed_calendar_row['title'] ); ?></strong>
 								<span class="efc-row-when"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><?php echo wp_kses_post( $event_feed_calendar_feature ? $event_feed_calendar_row['when'] : $event_feed_calendar_row['brief'] ); ?></span>
 								<?php if ( $event_feed_calendar_row['venue'] ) : ?><span class="efc-row-venue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg><?php echo esc_html( $event_feed_calendar_row['venue'] ); ?></span><?php endif; ?>
