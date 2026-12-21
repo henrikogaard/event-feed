@@ -2,6 +2,7 @@
 if ( ! defined( 'ABSPATH' ) ) exit;
 $event_feed_calendar_id = get_the_ID();
 $event_feed_calendar_url = get_permalink( $event_feed_calendar_id );
+$event_feed_calendar_mode = Event_Feed_Calendar_Hub::registration_mode( $event_feed_calendar_id );
 ?>
 <div class="efc-share efc-links" data-url="<?php echo esc_url( $event_feed_calendar_url ); ?>">
 	<a href="<?php echo esc_url( 'https://wa.me/?text=' . rawurlencode( $event_feed_calendar_url ) ); ?>">WhatsApp</a>
@@ -10,16 +11,22 @@ $event_feed_calendar_url = get_permalink( $event_feed_calendar_id );
 	<button type="button" hidden data-copy data-done="<?php esc_attr_e( 'Copied', 'event-feed-calendar' ); ?>"><?php esc_html_e( 'Copy link', 'event-feed-calendar' ); ?></button>
 	<span role="status"></span>
 </div>
-<?php if ( Event_Feed_Calendar_Hub::can_join( $event_feed_calendar_id ) ) : ?>
+<?php if ( $event_feed_calendar_mode ) : ?>
 	<form id="efc-rsvp" class="efc-alert-form" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" method="post">
-		<h2><?php esc_html_e( 'RSVP', 'event-feed-calendar' ); ?></h2>
+		<h2><?php echo 'waitlist' === $event_feed_calendar_mode ? esc_html__( 'Join the waiting list', 'event-feed-calendar' ) : esc_html__( 'RSVP', 'event-feed-calendar' ); ?></h2>
 		<input type="hidden" name="action" value="efc_alerts">
-		<input type="hidden" name="efc_mode" value="rsvp">
+		<input type="hidden" name="efc_mode" value="<?php echo esc_attr( $event_feed_calendar_mode ); ?>">
 		<input type="hidden" name="event" value="<?php echo (int) $event_feed_calendar_id; ?>">
 		<?php wp_nonce_field( 'efc_signup', '_efc_signup', false ); ?>
 		<label hidden aria-hidden="true" style="display:none"><?php esc_html_e( 'Leave this field empty', 'event-feed-calendar' ); ?><input type="text" name="efc_website" value="" tabindex="-1" autocomplete="off"></label>
 		<p id="efc-rsvp-help"><?php
-			esc_html_e( 'Confirm or withdraw by email. Only site administrators can see your address. This does not subscribe you to alerts.', 'event-feed-calendar' );
+			if ( 'waitlist' === $event_feed_calendar_mode ) {
+				esc_html_e( 'The event is full. Confirming adds you to the waiting list only. It does not reserve a place.', 'event-feed-calendar' );
+				echo ' ';
+				esc_html_e( 'Use your email link to leave the list. Only site administrators can see your address. This does not subscribe you to alerts.', 'event-feed-calendar' );
+			} else {
+				esc_html_e( 'Confirm or withdraw by email. Only site administrators can see your address. This does not subscribe you to alerts.', 'event-feed-calendar' );
+			}
 			the_privacy_policy_link( ' ' );
 		?></p>
 		<div class="efc-copy">

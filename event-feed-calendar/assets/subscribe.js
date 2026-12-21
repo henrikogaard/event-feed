@@ -7,7 +7,7 @@
 	document.querySelectorAll('.efc-cover img').forEach(watchCover);
 	// A mail reader prefetching a link must never change a subscription.
 	const manage = document.querySelector('.efc-alert-manage');
-	const match = location.hash.match(/^#efc-(confirm|unsubscribe|attend|leave)=((?:\d+\.)?[a-f0-9]{64}\.[a-f0-9]{64})$/);
+	const match = location.hash.match(/^#efc-(confirm|unsubscribe|attend|leave|wait|unwait)=((?:\d+\.)?[a-f0-9]{64}\.[a-f0-9]{64})$/);
 	if (manage && match) {
 		const [, mode, code] = match;
 		manage.elements.efc_mode.value = mode;

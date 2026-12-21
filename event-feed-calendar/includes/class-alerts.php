@@ -24,7 +24,7 @@ final class Event_Feed_Calendar_Alerts {
 			__( 'Events we import may include organizer names, email addresses, photos and venue details. These may appear on public event pages or in calendar feeds. Contact us to request a correction or removal.', 'event-feed-calendar' ),
 			__( 'We use your email address to confirm event alerts and RSVPs through our email provider. Unconfirmed requests expire after 24 hours. To limit abuse, we count requests using a hash of your IP address for 15 minutes and a hash of your email address for up to 24 hours.', 'event-feed-calendar' ),
 			__( 'We store your confirmed email address, confirmation date and alert preferences until you unsubscribe or an administrator removes your subscription. Site administrators can export the subscriber list. Each alert contains an unsubscribe link.', 'event-feed-calendar' ),
-			__( 'An RSVP is separate from email alerts. Site administrators can see your email address on the guest list. Use the link in your confirmation email to withdraw. Scheduled cleanup removes remaining RSVPs 30 days after the event.', 'event-feed-calendar' ),
+			__( 'RSVPs and waiting lists are separate from email alerts. Site administrators can see your email address on the relevant list. Use the link in your confirmation email to withdraw. Scheduled cleanup removes both lists 30 days after the event.', 'event-feed-calendar' ),
 			__( 'When an event uses a cover image from another website, your browser requests the image from that website. The image host receives your IP address and may receive the referring site.', 'event-feed-calendar' ),
 			__( 'Opening the event map requests map tiles from OpenStreetMap. Your browser sends your IP address and the map area and may send the referring site. Directions, calendar and sharing links pass the selected venue, calendar or event link to the service you choose.', 'event-feed-calendar' ),
 			__( 'For forecasts, our server sends event coordinates and our site URL to MET Norway. For local tides, it also sends the event date range, coordinates and our site URL to Kartverket.', 'event-feed-calendar' ),
@@ -38,7 +38,7 @@ final class Event_Feed_Calendar_Alerts {
 		delete_option( 'efc_alert_key' );
 		delete_option( 'efc_digest_week' );
 		delete_post_meta_by_key( '_efc_delivery' );
-		foreach ( array( self::PREFIX, 'efc_history_', 'efc_guest_', 'efc_broadcast_', '_transient_efc_before_', 'efc_booking_ref_', '_transient_efc_booking_', '_transient_efc_conditions_', 'efc_pending_ref_', '_transient_efc_pending_', '_transient_efc_cooldown_', '_transient_efc_daily_', '_transient_efc_rate_' ) as $prefix ) {
+		foreach ( array( self::PREFIX, 'efc_history_', 'efc_guest_', 'efc_waitlist_', 'efc_broadcast_', '_transient_efc_before_', 'efc_booking_ref_', '_transient_efc_booking_', '_transient_efc_conditions_', 'efc_pending_ref_', '_transient_efc_pending_', '_transient_efc_cooldown_', '_transient_efc_daily_', '_transient_efc_rate_' ) as $prefix ) {
 			$names = $wpdb->get_col( $wpdb->prepare(
 				"SELECT option_name FROM $wpdb->options WHERE option_name LIKE %s", $wpdb->esc_like( $prefix ) . '%'
 			) );
@@ -67,7 +67,7 @@ final class Event_Feed_Calendar_Alerts {
 		$code = sanitize_text_field( wp_unslash( $_POST['efc_code'] ?? '' ) );
 		$result = 'invalid';
 		if ( 'POST' === sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ?? '' ) ) ) {
-			if ( in_array( $mode, array( 'attend', 'leave' ), true ) ) {
+			if ( in_array( $mode, array( 'attend', 'leave', 'wait', 'unwait' ), true ) ) {
 				$result = Event_Feed_Calendar_Hub::respond( $mode, $code );
 			} elseif ( 'unsubscribe' === $mode && preg_match( '/^([a-f0-9]{64})\.([a-f0-9]{64})$/D', $code, $m ) ) {
 				$key = self::PREFIX . $m[1];
@@ -90,7 +90,7 @@ final class Event_Feed_Calendar_Alerts {
 						$result = 'confirmed';
 					}
 				}
-			} elseif ( $signup && self::generation() && in_array( $mode, array( 'signup', 'rsvp' ), true )
+			} elseif ( $signup && self::generation() && in_array( $mode, array( 'signup', 'rsvp', 'waitlist' ), true )
 				&& is_string( $_POST['efc_email'] ?? null ) && is_string( $_POST['efc_website'] ?? null ) ) {
 				// A filled honeypot gets the normal response without queuing mail.
 				$result = 'requested';
@@ -100,9 +100,9 @@ final class Event_Feed_Calendar_Alerts {
 					if ( wp_slash( $email ) !== $_POST['efc_email'] ) {
 						$email = '';
 					}
-					if ( 'rsvp' === $mode ) {
+					if ( 'signup' !== $mode ) {
 						$event = filter_var( wp_unslash( $_POST['event'] ?? 0 ), FILTER_VALIDATE_INT );
-						$result = self::request_confirmation( $email, null, (int) $event );
+						$result = self::request_confirmation( $email, null, (int) $event, false, 'waitlist' === $mode );
 					} else {
 						$prefs = Event_Feed_Calendar_Bulletins::preferences(
 							array_map( 'sanitize_key', (array) wp_unslash( $_POST['kinds'] ?? array() ) ),
@@ -112,6 +112,7 @@ final class Event_Feed_Calendar_Alerts {
 						$result = self::request_confirmation( $email, $prefs, null, ! empty( $_POST['efc_preferences'] ) );
 					}
 				}
+				if ( 'waitlist' === $mode && 'requested' === $result ) $result = 'waitrequested';
 			}
 		}
 		wp_safe_redirect( add_query_arg( 'efc_alert', $result, get_post_type_archive_link( Event_Feed_Calendar_Post_Types::PTYPE ) ) . '#efc-alerts', 303 );
@@ -127,7 +128,7 @@ final class Event_Feed_Calendar_Alerts {
 		delete_option( 'efc_pending_ref_' . $id );
 	}
 
-	public static function request_confirmation( $email, $prefs = null, $event = null, $change_preferences = false ) {
+	public static function request_confirmation( $email, $prefs = null, $event = null, $change_preferences = false, $waitlist = false ) {
 		$email = is_string( $email ) ? strtolower( trim( $email ) ) : '';
 		if ( ! self::generation() || strlen( $email ) > 254 || ! is_email( $email ) ) {
 			return 'invalid';
@@ -140,7 +141,7 @@ final class Event_Feed_Calendar_Alerts {
 		$bucket = 'efc_rate_' . wp_hash( sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ?? '' ) ) );
 		$count = (int) get_transient( $bucket );
 		$existing = get_option( self::PREFIX . $id );
-		if ( null !== $event && ! Event_Feed_Calendar_Hub::can_join( $event ) ) return 'invalid';
+		if ( null !== $event && Event_Feed_Calendar_Hub::registration_mode( $event ) !== ( $waitlist ? 'waitlist' : 'rsvp' ) ) return 'invalid';
 		$cooldown = 'efc_cooldown_' . $id . ( $event ? '_' . $event : '' );
 		if ( $count >= 5 || get_transient( $cooldown ) || ( ! $event && $existing && ( ! $change_preferences || $prefs === ( $existing['prefs'] ?? array() ) ) ) ) {
 			return 'requested';
@@ -158,7 +159,7 @@ final class Event_Feed_Calendar_Alerts {
 		$code = bin2hex( random_bytes( 32 ) );
 		$pending = array( 'email' => $email, 'proof' => hash( 'sha256', $code ), 'generation' => self::generation() );
 		if ( $event ) {
-			if ( ! Event_Feed_Calendar_Hub::invite( $event, $id, $pending, $code ) ) {
+			if ( ! Event_Feed_Calendar_Hub::invite( $event, $id, $pending, $code, $waitlist ) ) {
 				delete_transient( $cooldown );
 				return 'failed';
 			}

@@ -212,8 +212,11 @@ final class Event_Feed_Calendar_Admin {
 				<?php endif; ?></td>
 			</tr>
 			<?php if ( current_user_can( 'manage_options' ) ) : ?>
-				<tr><th><?php esc_html_e( 'Confirmed attendees', 'event-feed-calendar' ); ?></th>
-				<td><?php echo esc_html( implode( ', ', Event_Feed_Calendar_Hub::guests( $post->ID ) ) ?: '—' ); ?></td></tr>
+				<?php foreach ( array( 'rsvp' => __( 'Confirmed attendees', 'event-feed-calendar' ), 'waitlist' => __( 'Waiting list', 'event-feed-calendar' ) ) as $mode => $label ) :
+					$people = Event_Feed_Calendar_Hub::guests( $post->ID, 'waitlist' === $mode ); ?>
+					<tr><th scope="row"><?php echo esc_html( $label . ' (' . count( $people ) . ')' ); ?></th>
+					<td><?php echo esc_html( implode( ', ', $people ) ?: '—' ); ?></td></tr>
+				<?php endforeach; ?>
 			<?php endif; ?>
 			<tr>
 				<th><label for="efc_credit"><?php esc_html_e( 'Public credit', 'event-feed-calendar' ); ?></label></th>
@@ -901,7 +904,8 @@ final class Event_Feed_Calendar_Admin {
 					<tr>
 						<th scope="row"><?php esc_html_e( 'Email alerts', 'event-feed-calendar' ); ?></th>
 						<td>
-							<label><input type="checkbox" name="efc_disable_rsvp" value="1" <?php checked( $settings['disable_rsvp'] ); ?>> <?php esc_html_e( 'Disable attendance confirmations', 'event-feed-calendar' ); ?></label><br>
+							<label><input type="checkbox" name="efc_disable_rsvp" value="1" <?php checked( $settings['disable_rsvp'] ); ?>> <?php esc_html_e( 'Disable RSVPs and waiting lists', 'event-feed-calendar' ); ?></label><br>
+							<p class="description"><?php esc_html_e( 'End the event title with FULLBOOKET to offer a waiting list. See both lists in the event editor. Nobody moves to the attendee list automatically.', 'event-feed-calendar' ); ?></p>
 							<label><input type="checkbox" id="efc_email_alerts" name="efc_email_alerts" value="1" <?php checked( (bool) $settings['email_alerts'] ); ?>>
 								<?php esc_html_e( 'Enable public signup and email delivery for new events', 'event-feed-calendar' ); ?></label>
 							<p class="description"><?php esc_html_e( 'Only confirmed subscribers receive alerts. Turning this off stops signups and delivery. Existing subscriptions are retained.', 'event-feed-calendar' ); ?></p>

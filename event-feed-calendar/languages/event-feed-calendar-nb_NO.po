@@ -369,8 +369,8 @@ msgstr "Bekreft innen 24 timer og før aktiviteten starter. Se bort fra meldinge
 msgid "Confirmed attendees"
 msgstr "Bekreftede deltakere"
 
-msgid "Disable attendance confirmations"
-msgstr "Slå av påmelding til aktiviteter"
+msgid "End the event title with FULLBOOKET to offer a waiting list. See both lists in the event editor. Nobody moves to the attendee list automatically."
+msgstr "Skriv FULLBOOKET sist i tittelen for å åpne en venteliste. Du ser begge listene når du redigerer aktiviteten. Ingen flyttes automatisk til deltakerlisten."
 
 msgid "Forecasts"
 msgstr "Vær og tidevann"
@@ -512,3 +512,36 @@ msgstr "Kalenderen er større enn nedlastingsgrensen på 5 MiB."
 
 msgid "The feed returned an empty response."
 msgstr "Kalenderkilden ga et tomt svar."
+
+msgid "Join the waiting list"
+msgstr "Sett deg på venteliste"
+
+msgid "Waiting list"
+msgstr "Venteliste"
+
+msgid "Confirm waiting list signup"
+msgstr "Bekreft at du vil stå på ventelisten"
+
+msgid "Leave the waiting list"
+msgstr "Fjern meg fra ventelisten"
+
+msgid "The event is full. Confirming adds you to the waiting list only. It does not reserve a place."
+msgstr "Aktiviteten er fullbooket. Når du bekrefter, står du på ventelisten. Du får ikke reservert plass på aktiviteten."
+
+msgid "Use your email link to leave the list. Only site administrators can see your address. This does not subscribe you to alerts."
+msgstr "Bruk lenken i e-posten for å gå av listen. Bare administratorer kan se adressen din. Du blir ikke abonnent på varsler."
+
+msgid "Check your inbox for a waiting list link. If already confirmed, no action is needed."
+msgstr "Sjekk e-posten din for en lenke til ventelisten. Har du allerede bekreftet, trenger du ikke gjøre noe."
+
+msgid "You are on the waiting list. You do not have a reserved place. Keep the email to leave the list."
+msgstr "Du står på ventelisten. Du har ikke fått plass på aktiviteten. Ta vare på e-posten så du kan gå av listen."
+
+msgid "You have left the waiting list."
+msgstr "Du er fjernet fra ventelisten."
+
+msgid "Disable RSVPs and waiting lists"
+msgstr "Slå av påmelding og ventelister"
+
+msgid "RSVPs and waiting lists are separate from email alerts. Site administrators can see your email address on the relevant list. Use the link in your confirmation email to withdraw. Scheduled cleanup removes both lists 30 days after the event."
+msgstr "Påmelding og ventelister er uavhengige av e-postvarsler. Administratorer kan se e-postadressen din på listen du står på. Bruk lenken i bekreftelsen for å melde deg av. Begge listene slettes automatisk 30 dager etter aktiviteten."

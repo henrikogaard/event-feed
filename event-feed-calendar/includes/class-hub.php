@@ -9,31 +9,44 @@ final class Event_Feed_Calendar_Hub {
 			&& (int) get_post_meta( $id, '_ef_start_ts', true ) > time();
 	}
 
-	public static function can_join( $id ) {
+	// The source can change the marker at any import. Recheck it on submission and confirmation.
+	public static function registration_mode( $id ) {
 		$s = Event_Feed_Calendar_Plugin::settings();
-		return $s['email_alerts'] && ! $s['disable_rsvp'] && self::open( $id );
+		if ( ! $s['email_alerts'] || $s['disable_rsvp'] || ! self::open( $id ) ) return '';
+		$title = get_post_field( 'post_title', $id, 'raw' );
+		return preg_match( '/(?:^|\s)FULLBOOKET[.!]?\s*$/iu', $title ) && ! preg_match( '/\bikke\s+FULLBOOKET[.!]?\s*$/iu', $title )
+			? 'waitlist' : 'rsvp';
 	}
 
-	public static function invite( $event, $id, $pending, $code ) {
+	// Older custom templates use this to offer a regular RSVP.
+	public static function can_join( $id ) {
+		return 'rsvp' === self::registration_mode( $id );
+	}
+
+	public static function invite( $event, $id, $pending, $code, $waitlist = false ) {
 		$key = $event . '_' . $id;
-		$transient = 'efc_booking_' . $key;
-		if ( get_option( 'efc_guest_' . $key ) ) return true;
+		if ( get_option( 'efc_guest_' . $key ) || ( $waitlist && get_option( 'efc_waitlist_' . $key ) ) ) return true;
+		// Different keys keep waiting-list proofs separate from every existing attendance link.
+		$booking = $waitlist ? 'wait_' . $key : $key;
 		$leave = bin2hex( random_bytes( 32 ) );
 		$pending['leave'] = hash( 'sha256', $leave );
-		if ( ! set_transient( $transient, $pending, DAY_IN_SECONDS ) ) return false;
+		if ( ! set_transient( 'efc_booking_' . $booking, $pending, DAY_IN_SECONDS ) ) return false;
 		// Index opaque IDs so uninstall can remove pending RSVPs from external caches.
 		if ( wp_using_ext_object_cache() ) {
-			update_option( 'efc_booking_ref_' . $key, time() + DAY_IN_SECONDS, false );
+			update_option( 'efc_booking_ref_' . $booking, time() + DAY_IN_SECONDS, false );
 		}
 		$base = get_post_type_archive_link( 'ef_event' ) . '#efc-';
 		$token = '=' . $event . '.' . $id . '.';
-		$subject = __( 'Confirm attendance', 'event-feed-calendar' ) . ' — ' . sanitize_text_field( get_the_title( $event ) );
+		$subject = $waitlist ? __( 'Confirm waiting list signup', 'event-feed-calendar' ) : __( 'Confirm attendance', 'event-feed-calendar' );
+		$subject .= ' — ' . sanitize_text_field( get_the_title( $event ) );
 		$body = $subject . "\n" . get_permalink( $event ) . "\n\n"
+			. ( $waitlist ? __( 'The event is full. Confirming adds you to the waiting list only. It does not reserve a place.', 'event-feed-calendar' ) . "\n" : '' )
 			. __( 'Confirm within 24 hours and before the event starts. Ignore this message if you did not request it.', 'event-feed-calendar' )
-			. "\n" . $base . 'attend' . $token . $code . "\n\n" . __( 'Withdraw my RSVP', 'event-feed-calendar' )
-			. "\n" . $base . 'leave' . $token . $leave;
+			. "\n" . $base . ( $waitlist ? 'wait' : 'attend' ) . $token . $code . "\n\n"
+			. ( $waitlist ? __( 'Leave the waiting list', 'event-feed-calendar' ) : __( 'Withdraw my RSVP', 'event-feed-calendar' ) )
+			. "\n" . $base . ( $waitlist ? 'unwait' : 'leave' ) . $token . $leave;
 		if ( wp_mail( $pending['email'], $subject, $body ) ) return true;
-		self::forget_booking( $key );
+		self::forget_booking( $booking );
 		return false;
 	}
 
@@ -46,32 +59,43 @@ final class Event_Feed_Calendar_Hub {
 	public static function respond( $mode, $code ) {
 		if ( ! preg_match( '/^(\d+)\.([a-f0-9]{64})\.([a-f0-9]{64})$/D', $code, $m ) ) return 'invalid';
 		$key = $m[1] . '_' . $m[2];
-		$guest = 'efc_guest_' . $key;
+		$waitlist = 'wait' === $mode || 'unwait' === $mode;
+		$record = ( $waitlist ? 'efc_waitlist_' : 'efc_guest_' ) . $key;
 		$proof = hash( 'sha256', $m[3] );
-		if ( 'leave' === $mode ) {
-			$row = get_option( $guest );
-			return $row && hash_equals( $row['leave'], $proof ) && delete_option( $guest ) ? 'left' : 'invalid';
+		// Withdrawal works even after an event changes availability or signups close.
+		if ( 'leave' === $mode || 'unwait' === $mode ) {
+			$row = get_option( $record );
+			if ( ! $row || ! hash_equals( $row['leave'], $proof ) || ! delete_option( $record ) ) return 'invalid';
+			return $waitlist ? 'unwaited' : 'left';
 		}
-		$booking = 'efc_booking_' . $key;
-		$row = get_transient( $booking );
-		if ( ! $row || ! self::can_join( (int) $m[1] ) || $row['generation'] !== Event_Feed_Calendar_Plugin::settings()['email_alerts']
-			|| ! hash_equals( $row['proof'], $proof ) || ! self::forget_booking( $key ) ) return 'invalid';
-		return add_option( $guest, array( 'email' => $row['email'], 'leave' => $row['leave'] ), '', false ) ? 'attending' : 'invalid';
+		if ( 'attend' !== $mode && 'wait' !== $mode ) return 'invalid';
+		$booking = $waitlist ? 'wait_' . $key : $key;
+		$row = get_transient( 'efc_booking_' . $booking );
+		if ( ! $row || ! hash_equals( $row['proof'], $proof )
+			|| $row['generation'] !== Event_Feed_Calendar_Plugin::settings()['email_alerts']
+			|| self::registration_mode( (int) $m[1] ) !== ( $waitlist ? 'waitlist' : 'rsvp' )
+			|| get_option( 'efc_guest_' . $key ) || ! self::forget_booking( $booking ) ) return 'invalid';
+		if ( ! add_option( $record, array( 'email' => $row['email'], 'leave' => $row['leave'] ), '', false ) ) return 'invalid';
+		self::forget_booking( $waitlist ? $key : 'wait_' . $key );
+		// Reopening alone changes nothing. A new, confirmed RSVP supersedes the waiting entry.
+		if ( ! $waitlist ) delete_option( 'efc_waitlist_' . $key );
+		return $waitlist ? 'waitlisted' : 'attending';
 	}
 
-	private static function guest_keys( $prefix ) {
+	private static function guest_keys( $prefix, $waitlist = false ) {
 		global $wpdb;
-		return $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM $wpdb->options WHERE option_name LIKE %s",
-			$wpdb->esc_like( 'efc_guest_' . $prefix ) . '%' ) );
+		// WordPress assigns option IDs on confirmation, so administrators see the queue in order.
+		return $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM $wpdb->options WHERE option_name LIKE %s ORDER BY option_id",
+			$wpdb->esc_like( ( $waitlist ? 'efc_waitlist_' : 'efc_guest_' ) . $prefix ) . '%' ) );
 	}
 
-	public static function guests( $id ) {
-		return wp_list_pluck( array_map( 'get_option', self::guest_keys( $id . '_' ) ), 'email' );
+	public static function guests( $id, $waitlist = false ) {
+		return wp_list_pluck( array_map( 'get_option', self::guest_keys( $id . '_', $waitlist ) ), 'email' );
 	}
 
 	public static function cleanup() {
 		global $wpdb;
-		foreach ( self::guest_keys( '' ) as $key ) {
+		foreach ( array_merge( self::guest_keys( '' ), self::guest_keys( '', true ) ) as $key ) {
 			$id = (int) explode( '_', $key )[2];
 			$end = get_post_meta( $id, '_ef_end_ts', true ) ?: get_post_meta( $id, '_ef_start_ts', true );
 			if ( (int) $end < time() - 30 * DAY_IN_SECONDS ) delete_option( $key );
