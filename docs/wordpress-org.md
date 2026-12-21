@@ -10,17 +10,28 @@ it in parallel and submit it once the first review closes. WordPress.org
 
 ### Event Feed Importer
 
-- Aim for `event-feed-importer`. The [submission form](https://wordpress.org/plugins/developers/add/)
-  derives the slug from the plugin name. Move “ICS” from the current name
-  into the description to match the existing folder and text domain. Check
-  the proposed slug before approval, when it becomes permanent.
-- Add a plugin-level `readme.txt` covering setup, scheduled sync, how to
-  protect private feed URLs, duplicate handling and what happens when an
-  event disappears. Explain that it imports into The Events Calendar.
-- Declare [`Requires Plugins: the-events-calendar`](https://make.wordpress.org/core/2024/03/05/introducing-plugin-dependencies-in-wordpress-6-5/)
-  and retain the runtime check for missing dependencies. Reconcile the
-  advertised WordPress 6.0 minimum with [The Events Calendar](https://wordpress.org/plugins/the-events-calendar/),
-  which requires 6.9 as of December 2026. Test the actual combination.
+The [Importer listing](../event-feed-importer/readme.txt) targets
+`event-feed-importer`. WordPress 6.9 or later and an active copy of
+[The Events Calendar](https://wordpress.org/plugins/the-events-calendar/)
+are required. The plugin declares this [dependency](https://make.wordpress.org/core/2024/03/05/introducing-plugin-dependencies-in-wordpress-6-5/)
+in its PHP header and checks for the events post type at runtime.
+
+Before the first submission, [register the maintainer's WordPress.org account](https://login.wordpress.org/register),
+enable two-factor authentication and add the exact public username to the
+listing's `Contributors` field. Rebuild and recheck `event-feed-importer.zip`
+after that edit. Confirm the proposed slug in the
+[submission form](https://wordpress.org/plugins/developers/add/) before
+approval makes it permanent.
+
+To rebuild the Importer ZIP from the repository root, run the following
+command with Python 3.8 or later. It uses an explicit list of runtime files,
+includes the root license and prints the SHA-256 checksum. Update the file
+list in [the packaging script](../tools/package-importer.py) when adding
+runtime files.
+
+```sh
+python3 tools/package-importer.py event-feed-importer.zip
+```
 
 ### Event Feed Calendar
 
@@ -50,7 +61,7 @@ it in parallel and submit it once the first review closes. WordPress.org
    Use the account's exact username for [`Contributors`](https://developer.wordpress.org/plugins/wordpress-org/how-your-readme-txt-works/)
    and keep Henrik Øgård as the plugin author.
 2. Review [common submission issues](https://developer.wordpress.org/plugins/wordpress-org/common-issues/),
-   including the short `EFI` and `EFC` prefixes. Preserve existing settings,
+   including legacy `efi_` identifiers and the short `EFC` prefix. Preserve existing settings,
    scheduled jobs and event records through any naming changes. Check that
    all bundled assets may be redistributed under GPL-compatible terms.
 3. Get approval for a version higher than the last distributed ZIP. Match
