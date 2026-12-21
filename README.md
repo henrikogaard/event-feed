@@ -294,6 +294,13 @@ Deactivating keeps all data. Deleting the plugin removes only its own
 options (settings, feed registry, log, subscriptions and notification history). Events, venues and categories stay
 in the database.
 
+## License
+
+Copyright © 2026 Henrik Øgård.
+
+Event Feed Calendar and Event Feed Importer are licensed under the
+[GNU General Public License, version 2 or later](LICENSE).
+
 ## Files
 
 ```

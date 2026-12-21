@@ -3,9 +3,14 @@
  * Plugin Name: Event Feed Importer (ICS)
  * Description: Auto-imports events from ICS feeds (including Google Calendar's secret iCal address) into The Events Calendar - a free replacement for Event Aggregator's ICS/URL imports.
  * Version: 1.0.1
+ * Author: Henrik Øgård
  * Requires at least: 6.0
  * Requires PHP: 7.4
+ * License: GPL-2.0-or-later
+ * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: event-feed-importer
+ *
+ * Copyright (C) 2026 Henrik Øgård
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
