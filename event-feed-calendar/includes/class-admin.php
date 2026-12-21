@@ -198,6 +198,30 @@ final class Event_Feed_Calendar_Admin {
 				<th><label for="efc_url"><?php esc_html_e( 'Event website', 'event-feed-calendar' ); ?></label></th>
 				<td><input type="url" id="efc_url" name="efc_url" value="<?php echo esc_attr( $url ); ?>" class="regular-text" /></td>
 			</tr>
+			<?php if ( current_user_can( 'edit_post', $post->ID ) && get_post_meta( $post->ID, '_ef_hash', true ) ) :
+				$modes = Event_Feed_Calendar_Edits::modes( $post->ID );
+				$legend = __( 'Keep local values', 'event-feed-calendar' ); ?>
+				<tr>
+					<th scope="row"><?php echo esc_html( $legend ); ?></th>
+					<td><fieldset>
+						<legend class="screen-reader-text"><?php echo esc_html( $legend ); ?></legend>
+						<p class="description"><?php esc_html_e( 'Editing a field protects it automatically. Uncheck it and save to use the source value on the next import. Cancellations still apply.', 'event-feed-calendar' ); ?></p>
+						<div style="display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:10px">
+							<?php foreach ( Event_Feed_Calendar_Edits::labels() as $field => $label ) :
+								$mode = $modes[ $field ] ?? ''; ?>
+								<?php if ( 'local' === $mode ) : ?>
+									<input type="hidden" name="efc_kept[<?php echo esc_attr( $field ); ?>]" value="1">
+								<?php endif; ?>
+								<label>
+									<input type="checkbox" name="efc_keep[<?php echo esc_attr( $field ); ?>]" value="1" <?php checked( 'local', $mode ); ?>>
+									<?php echo esc_html( $label ); ?>
+									<?php if ( 'restore' === $mode ) : ?><em><?php esc_html_e( '(restores on next import)', 'event-feed-calendar' ); ?></em><?php endif; ?>
+								</label>
+							<?php endforeach; ?>
+						</div>
+					</fieldset></td>
+				</tr>
+			<?php endif; ?>
 			<?php if ( current_user_can( 'edit_post', $post->ID ) && Event_Feed_Calendar_Hub::can_enable_waitlist( $post->ID ) ) : ?>
 				<tr>
 					<th scope="row"><label for="efc_waitlist"><?php esc_html_e( 'Waiting list', 'event-feed-calendar' ); ?></label></th>
@@ -240,7 +264,7 @@ final class Event_Feed_Calendar_Admin {
 	}
 
 	/**
-	 * Save meta box values for manual events.
+	 * Save event details and changes to field ownership.
 	 */
 	public static function save_meta_box( $post_id, $post ) {
 		if ( ! isset( $_POST['_efc_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['_efc_nonce'] ) ), 'efc_event_details' ) ) {
@@ -306,15 +330,26 @@ final class Event_Feed_Calendar_Admin {
 			$end_local   = "$ed $et:00";
 		}
 
-		$s = new DateTimeImmutable( $start_local, $site_tz );
-		$e = new DateTimeImmutable( $end_local, $site_tz );
-		update_post_meta( $post_id, '_ef_start_local', $start_local );
-		update_post_meta( $post_id, '_ef_end_local', $end_local );
-		update_post_meta( $post_id, '_ef_start_ts', $s->getTimestamp() );
-		update_post_meta( $post_id, '_ef_end_ts', $e->getTimestamp() );
-		update_post_meta( $post_id, '_ef_tz', $tzid );
-		update_post_meta( $post_id, '_ef_all_day', $allday ? '1' : '0' );
+		// The form only shows minutes. A save of another field must not round
+		// imported seconds or select a different instant during the DST fold.
+		if ( substr( $start_local, 0, 16 ) !== substr( (string) get_post_meta( $post_id, '_ef_start_local', true ), 0, 16 )
+			|| substr( $end_local, 0, 16 ) !== substr( (string) get_post_meta( $post_id, '_ef_end_local', true ), 0, 16 )
+			|| $allday !== ( '1' === get_post_meta( $post_id, '_ef_all_day', true ) ) ) {
+			$s = new DateTimeImmutable( $start_local, $site_tz );
+			$e = new DateTimeImmutable( $end_local, $site_tz );
+			update_post_meta( $post_id, '_ef_start_local', $start_local );
+			update_post_meta( $post_id, '_ef_end_local', $end_local );
+			update_post_meta( $post_id, '_ef_start_ts', $s->getTimestamp() );
+			update_post_meta( $post_id, '_ef_end_ts', $e->getTimestamp() );
+			update_post_meta( $post_id, '_ef_tz', $tzid );
+			update_post_meta( $post_id, '_ef_all_day', $allday ? '1' : '0' );
+		}
 		if ( isset( $_POST['efc_url'] ) ) update_post_meta( $post_id, '_ef_url', $url );
+		if ( ( isset( $_POST['efc_kept'] ) || isset( $_POST['efc_keep'] ) ) && get_post_meta( $post_id, '_ef_hash', true ) ) {
+			$before = isset( $_POST['efc_kept'] ) ? map_deep( wp_unslash( (array) $_POST['efc_kept'] ), 'sanitize_text_field' ) : array();
+			$after = isset( $_POST['efc_keep'] ) ? map_deep( wp_unslash( (array) $_POST['efc_keep'] ), 'sanitize_text_field' ) : array();
+			Event_Feed_Calendar_Edits::save_choices( $post_id, $before, $after );
+		}
 		// Use the saved URL so adding a Facebook link in this very edit takes precedence.
 		if ( isset( $_POST['efc_waitlist'] ) ) {
 			$enabled = '1' === sanitize_text_field( wp_unslash( $_POST['efc_waitlist'] ) ) && Event_Feed_Calendar_Hub::can_enable_waitlist( $post_id );

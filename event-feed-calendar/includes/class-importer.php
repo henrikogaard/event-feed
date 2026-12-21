@@ -28,6 +28,13 @@ final class Event_Feed_Calendar_Importer {
 	/** @var array<string, int> Recent series lookups within the current run. */
 	private static $series_cache = array();
 
+	/** Ignore the importer's own WordPress hooks only for this event. */
+	private static $writing = 0;
+
+	public static function writing( $id ) {
+		return self::$writing === (int) $id;
+	}
+
 	/** Never put a private subscription path or query in a report. */
 	public static function source_label( array $feed ) {
 		return wp_parse_url( $feed['url'], PHP_URL_HOST ) . ' / ' . $feed['id'];
@@ -417,11 +424,24 @@ final class Event_Feed_Calendar_Importer {
 		$hash = self::occurrence_hash( $occ, $category );
 		if ( $existing ) {
 			$seen[ $occ['key'] ] = $existing;
-			if ( get_post_meta( $existing, '_ef_hash', true ) === $hash && ! get_post_meta( $existing, '_ef_removed_status', true ) ) {
+			$same = get_post_meta( $existing, '_ef_hash', true ) === $hash;
+			$modes = Event_Feed_Calendar_Edits::modes( $existing );
+			if ( empty( $modes['initialized'] ) && get_post_meta( $existing, '_ef_hash', true ) ) {
+				$modes += self::legacy_edits( $existing, $occ, $category, $same );
+				$modes['initialized'] = true;
+				update_post_meta( $existing, Event_Feed_Calendar_Edits::META, $modes );
+			}
+			if ( $same && ! in_array( 'restore', $modes, true ) && ! get_post_meta( $existing, '_ef_removed_status', true ) ) {
 				self::cache_cover( $existing, $occ['image'] ?? '', $settings['image_hosts'] );
 				return 'skipped';
 			}
-			$post_id = self::write_post( $existing, $occ, $feed_id, $category, $settings, $hash );
+			$previous = self::$writing;
+			self::$writing = (int) $existing;
+			try {
+				$post_id = self::write_post( $existing, $occ, $feed_id, $category, $settings, $hash, $modes );
+			} finally {
+				self::$writing = $previous;
+			}
 			return $post_id ? 'updated' : 'error';
 		}
 
@@ -434,6 +454,65 @@ final class Event_Feed_Calendar_Importer {
 	}
 
 	/**
+	 * Older releases saved one hash for the entire source event. Only compare
+	 * against that exact revision. For a moved standalone event the previous
+	 * source start survives in the key even when the feed has already changed.
+	 * Recurrence keys can instead refer to the original slot of an exception.
+	 */
+	private static function legacy_edits( $id, array $occ, $category, $same ) {
+		$local = array();
+		if ( ! $same ) {
+			$original = self::key_ts( get_post_meta( $id, '_ef_key', true ) );
+			if ( ! empty( $occ['standalone'] ) && null !== $original && $original !== (int) get_post_meta( $id, '_ef_start_ts', true ) ) {
+				$local['dates'] = 'local';
+			}
+			return $local;
+		}
+		$meta = self::event_meta( $occ );
+		foreach ( Event_Feed_Calendar_Edits::DATES as $key ) {
+			if ( (string) $meta[ $key ] !== get_post_meta( $id, $key, true ) ) {
+				$local['dates'] = 'local';
+				break;
+			}
+		}
+		if ( $meta['_ef_url'] !== get_post_meta( $id, '_ef_url', true ) ) {
+			$local['url'] = 'local';
+		}
+		$post = get_post( $id );
+		if ( wp_specialchars_decode( $post->post_title, ENT_QUOTES ) !== wp_specialchars_decode( self::event_title( $occ ), ENT_QUOTES ) ) {
+			$local['post_title'] = 'local';
+		}
+		if ( $post->post_content !== self::prepare_content( $occ ) ) {
+			$local['post_content'] = 'local';
+		}
+		$terms = array(
+			'ef_venue'     => trim( $occ['location'] ),
+			'ef_organizer' => self::organizer_name( $occ ),
+			'ef_event_cat' => trim( (string) $category ),
+		);
+		foreach ( $terms as $taxonomy => $name ) {
+			$current = get_the_terms( $id, $taxonomy );
+			if ( is_wp_error( $current ) ) {
+				continue;
+			}
+			$names = $current ? wp_list_pluck( $current, 'name' ) : array();
+			if ( array_map( 'wp_specialchars_decode', $names ) !== ( '' === $name ? array() : array( wp_specialchars_decode( $name ) ) ) ) {
+				$local[ $taxonomy ] = 'local';
+			}
+		}
+		return $local;
+	}
+
+	private static function event_title( array $occ ) {
+		$title = sanitize_text_field( $occ['summary'] );
+		return '' !== $title ? $title : __( '(untitled)', 'event-feed-calendar' );
+	}
+
+	private static function organizer_name( array $occ ) {
+		return ! $occ['organizer'] ? '' : ( '' !== $occ['organizer']['name'] ? $occ['organizer']['name'] : $occ['organizer']['email'] );
+	}
+
+	/**
 	 * Insert or update an ef_event post for an occurrence.
 	 *
 	 * @param int    $post_id  Existing post id, or 0 to create.
@@ -442,19 +521,26 @@ final class Event_Feed_Calendar_Importer {
 	 * @param string $category
 	 * @param array  $settings
 	 * @param string $hash
+	 * @param array  $modes Per-field local overrides and requested restores.
 	 * @return int Post id, or 0 on failure.
 	 */
-	private static function write_post( $post_id, array $occ, $feed_id, $category, array $settings, $hash ) {
-		$title = sanitize_text_field( $occ['summary'] );
+	private static function write_post( $post_id, array $occ, $feed_id, $category, array $settings, $hash, array $modes = array() ) {
+		$local = array_keys( $modes, 'local', true );
+		$restore = array_keys( $modes, 'restore', true );
 		$args = array(
 			'post_type'    => Event_Feed_Calendar_Post_Types::PTYPE,
 			'post_status'  => $settings['post_status'],
-			'post_title'   => '' !== $title ? $title : __( '(untitled)', 'event-feed-calendar' ),
+			'post_title'   => self::event_title( $occ ),
 			'post_content' => self::prepare_content( $occ ),
 		);
 		if ( $post_id ) {
 			$args['ID'] = $post_id;
 			unset( $args['post_status'] );
+			foreach ( array( 'post_title', 'post_content' ) as $field ) {
+				if ( in_array( $field, $local, true ) ) {
+					unset( $args[ $field ] );
+				}
+			}
 			$previous = get_post_meta( $post_id, '_ef_removed_status', true );
 			if ( $previous && 'draft' === get_post_status( $post_id ) ) {
 				$args['post_status'] = $previous;
@@ -468,50 +554,67 @@ final class Event_Feed_Calendar_Importer {
 			$args['post_author'] = $author;
 		}
 
-		$post_id = $post_id ? wp_update_post( wp_slash( $args ), true ) : wp_insert_post( wp_slash( $args ), true );
+		$post_id = $post_id ? self::update_event( $args ) : wp_insert_post( wp_slash( $args ), true );
 		if ( is_wp_error( $post_id ) || ! $post_id ) {
 			self::log( __( 'Could not save an imported event.', 'event-feed-calendar' ), 'error' );
 			return 0;
 		}
 		$post_id = (int) $post_id;
 		delete_post_meta( $post_id, '_ef_removed_status' );
-		update_post_meta( $post_id, '_ef_import_point', empty( $occ['geo'] ) ? '' : implode( ',', $occ['geo'] ) );
+		if ( ! in_array( 'ef_venue', $local, true ) ) {
+			update_post_meta( $post_id, '_ef_import_point', empty( $occ['geo'] ) ? '' : implode( ',', $occ['geo'] ) );
+		}
 
-		foreach ( self::event_meta( $occ ) as $k => $v ) {
+		$meta = self::event_meta( $occ );
+		if ( in_array( 'dates', $local, true ) ) {
+			$meta = array_diff_key( $meta, array_flip( Event_Feed_Calendar_Edits::DATES ) );
+		}
+		if ( in_array( 'url', $local, true ) ) {
+			unset( $meta['_ef_url'] );
+		}
+		foreach ( $meta as $k => $v ) {
 			update_post_meta( $post_id, $k, $v );
 		}
-		self::cache_cover( $post_id, $occ['image'] ?? '', $settings['image_hosts'] );
 		update_post_meta( $post_id, '_ef_key', $feed_id . '|' . $occ['key'] );
 		update_post_meta( $post_id, '_ef_series', $occ['series'] );
 		update_post_meta( $post_id, '_ef_feed', $feed_id );
-		update_post_meta( $post_id, '_ef_hash', $hash );
-		update_post_meta( $post_id, '_ef_time', time() );
-
-		if ( '' !== trim( $occ['location'] ) ) {
-			$term = self::find_or_create_term( 'ef_venue', trim( $occ['location'] ), array(
+		// Only an explicit restore replaces the whole category selection or
+		// clears a local assignment when the corresponding source field is empty.
+		$terms = array(
+			'ef_venue'     => array( trim( $occ['location'] ), array(
 				'address' => sanitize_text_field( $occ['location'] ),
 				'lat'     => $occ['geo'] ? (string) $occ['geo'][0] : '',
 				'lng'     => $occ['geo'] ? (string) $occ['geo'][1] : '',
-			) );
-			if ( $term ) {
-				wp_set_object_terms( $post_id, array( (int) $term->term_id ), 'ef_venue', false );
+			) ),
+			'ef_organizer' => array( self::organizer_name( $occ ), array( 'email' => sanitize_email( $occ['organizer']['email'] ?? '' ) ) ),
+			'ef_event_cat' => array( trim( (string) $category ), array() ),
+		);
+		foreach ( $terms as $taxonomy => list( $name, $details ) ) {
+			$reset = in_array( $taxonomy, $restore, true );
+			if ( in_array( $taxonomy, $local, true ) || ( '' === $name && ! $reset ) ) {
+				continue;
+			}
+			$ids = array();
+			if ( '' !== $name ) {
+				$term = self::find_or_create_term( $taxonomy, $name, $details );
+				if ( ! $term ) {
+					return 0;
+				}
+				$ids[] = (int) $term->term_id;
+			}
+			if ( is_wp_error( wp_set_object_terms( $post_id, $ids, $taxonomy, 'ef_event_cat' === $taxonomy && ! $reset ) ) ) {
+				return 0;
 			}
 		}
-		if ( $occ['organizer'] && ( '' !== $occ['organizer']['name'] || '' !== $occ['organizer']['email'] ) ) {
-			$name = '' !== $occ['organizer']['name'] ? $occ['organizer']['name'] : $occ['organizer']['email'];
-			$term = self::find_or_create_term( 'ef_organizer', $name, array(
-				'email' => sanitize_email( $occ['organizer']['email'] ),
-			) );
-			if ( $term ) {
-				wp_set_object_terms( $post_id, array( (int) $term->term_id ), 'ef_organizer', false );
-			}
+
+		if ( empty( $modes['initialized'] ) || $restore ) {
+			$next = array_diff_key( $modes, array_flip( $restore ) );
+			$next['initialized'] = true;
+			update_post_meta( $post_id, Event_Feed_Calendar_Edits::META, $next, $modes );
 		}
-		if ( '' !== trim( (string) $category ) ) {
-			$term = self::find_or_create_term( 'ef_event_cat', trim( (string) $category ), array() );
-			if ( $term ) {
-				wp_set_object_terms( $post_id, array( (int) $term->term_id ), 'ef_event_cat', true );
-			}
-		}
+		update_post_meta( $post_id, '_ef_hash', $hash );
+		update_post_meta( $post_id, '_ef_time', time() );
+		self::cache_cover( $post_id, $occ['image'] ?? '', $settings['image_hosts'] );
 
 		return $post_id;
 	}
@@ -796,6 +899,32 @@ final class Event_Feed_Calendar_Importer {
 	}
 
 	/**
+	 * wp_update_post runs *all* columns through the current user's filters.
+	 * Anonymous cron would strip an editor's existing rich HTML, even on a
+	 * status-only change. Preserve only omitted columns of this exact post.
+	 */
+	private static function update_event( array $args, $trash = false ) {
+		$id = (int) $args['ID'];
+		$post = get_post( $id );
+		$preserve = static function ( $data, $input ) use ( $id, $args, $post ) {
+			if ( (int) ( $input['ID'] ?? 0 ) === $id ) {
+				foreach ( array( 'post_title', 'post_content', 'post_excerpt' ) as $field ) {
+					if ( ! isset( $args[ $field ] ) ) {
+						$data[ $field ] = wp_slash( $post->$field );
+					}
+				}
+			}
+			return $data;
+		};
+		add_filter( 'wp_insert_post_data', $preserve, PHP_INT_MAX, 2 );
+		try {
+			return $trash ? wp_trash_post( $id ) : wp_update_post( wp_slash( $args ), true );
+		} finally {
+			remove_filter( 'wp_insert_post_data', $preserve, PHP_INT_MAX );
+		}
+	}
+
+	/**
 	 * Draft or trash a post that left the feed.
 	 *
 	 * @param int    $post_id
@@ -808,14 +937,14 @@ final class Event_Feed_Calendar_Importer {
 			return false;
 		}
 		if ( 'draft' === $mode && 'draft' !== $post->post_status ) {
-			$result = wp_update_post( array( 'ID' => $post_id, 'post_status' => 'draft' ), true );
+			$result = self::update_event( array( 'ID' => $post_id, 'post_status' => 'draft' ) );
 			if ( ! is_wp_error( $result ) && $result ) {
 				update_post_meta( $post_id, '_ef_removed_status', $post->post_status );
 				return true;
 			}
 		}
 		if ( 'trash' === $mode ) {
-			return (bool) wp_trash_post( $post_id );
+			return (bool) self::update_event( array( 'ID' => $post_id ), true );
 		}
 		return false;
 	}

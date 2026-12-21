@@ -3,7 +3,7 @@ Tags: calendar, events, ical, import, facebook
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.3
+Stable tag: 1.4.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -42,6 +42,14 @@ WP-Cron drives the schedule; on low-traffic sites trigger it from a system cron 
 
 == Frequently Asked Questions ==
 
+= Can I correct an imported event? =
+
+Yes. Edit its dates and times, title, description, website, venue, organizer or categories in WordPress. Changes stay local to that occurrence. Other fields keep syncing. Cancellations and removals still follow the source policy.
+
+Under **Keep local values**, check a field to protect its current value. Uncheck it and save to replace it with the source value at the next import, even if the source is unchanged. Restoring categories replaces the entire category selection.
+
+On upgrade, review older edits before the first import. If the source has already changed, the previous version may not have enough information to identify every earlier edit.
+
 = Why does a Facebook source report a login wall? =
 Facebook restricts logged-out scraping for many URLs. The plugin only fetches publicly served pages - no login, no cookies, no bot impersonation. When Facebook refuses, use an ICS feed from your own scraper as a normal `ics` source instead.
 
@@ -60,6 +68,9 @@ Facebook events direct visitors to the organizer for registration. Other importe
 Only administrators see the two lists in the event editor. The waiting list follows confirmation order. People can leave either list using their original email. Scheduled cleanup removes both lists after event deletion or 30 days after the event ends.
 
 == Changelog ==
+
+= 1.4.0 =
+* Protects local corrections to imported events and lets editors return individual fields to the source.
 
 = 1.3.3 =
 * Shows the complete date on event cards and omits duplicate venue addresses.
