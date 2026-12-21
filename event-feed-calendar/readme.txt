@@ -3,7 +3,7 @@ Tags: calendar, events, ical, import, facebook
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.2
+Stable tag: 1.3.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -60,6 +60,10 @@ Facebook events direct visitors to the organizer for registration. Other importe
 Only administrators see the two lists in the event editor. The waiting list follows confirmation order. People can leave either list using their original email. Scheduled cleanup removes both lists after event deletion or 30 days after the event ends.
 
 == Changelog ==
+
+= 1.3.3 =
+* Shows the complete date on event cards and omits duplicate venue addresses.
+* Allows themes to label external events on cards and event pages.
 
 = 1.3.2 =
 * Limits waiting lists to events created in WordPress with the Waiting list option checked.

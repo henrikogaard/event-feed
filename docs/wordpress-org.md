@@ -38,7 +38,7 @@ python3 tools/package-importer.py event-feed-importer.zip
 ### Event Feed Calendar
 
 The [Calendar listing](../distribution/calendar/readme.txt) targets
-`event-feed-calendar`. Version 1.3.2 is a candidate and has not been
+`event-feed-calendar`. Version 1.3.3 is a candidate and has not been
 submitted. It runs without another calendar plugin.
 
 | Package | Intended use |
@@ -54,10 +54,10 @@ The [review FAQ](https://developer.wordpress.org/plugins/wordpress-org/plugin-de
 explains the directory's concerns about scraping tools.
 
 **Before publication**, update any site using website imports to the full
-1.3.2 ZIP with the site owner's approval. Versions before 1.3.0 lack the
+1.3.3 ZIP with the site owner's approval. Versions before 1.3.0 lack the
 [Update URI header](https://make.wordpress.org/core/2021/06/29/introducing-update-uri-plugin-header-in-wordpress-5-8/)
 that keeps the full edition on manual updates. Confirm that scheduled
-sources still run. Review the [upgrade notes](../README.md#upgrading-calendar-to-132)
+sources still run. Review the [upgrade notes](../README.md#upgrading-calendar-to-133)
 for changes to forecasts, request limits and theme overrides.
 
 Build from the repository root with Python 3.8 or later. The

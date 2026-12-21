@@ -33,7 +33,7 @@ ZIP for your setup and activate it.
   during migration and start with an unused archive slug. Both editions
   require WordPress 6.0+ and PHP 7.4+.
 
-### Upgrading Calendar to 1.3.2
+### Upgrading Calendar to 1.3.3
 
 Back up the site. Both editions use the same plugin folder. Use **Replace
 current with uploaded** to switch in place. Deleting the plugin through
@@ -51,6 +51,11 @@ WordPress removes its settings, subscribers and RSVP records.
   was removed. Enable forecasts explicitly if you want weather and tide data.
   Clear cached calendar pages and compare custom template overrides with
   the updated templates.
+- Themes can use the `event_feed_calendar_event_details` filter to show
+  who runs an external event. The callback receives the details array and
+  the event post ID. Set `attribution` to plain text and return the array.
+  Set `cats` to an empty string to omit category links for that event.
+  Both changes affect cards and single pages without changing saved terms.
 
 ## Google Calendar setup (works with both plugins)
 

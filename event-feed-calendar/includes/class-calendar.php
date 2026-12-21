@@ -496,10 +496,8 @@ final class Event_Feed_Calendar {
 
 		$site_tz = wp_timezone();
 		$same_day = substr( $s, 0, 10 ) === substr( $e, 0, 10 );
-		$format = 'D j M Y, H:i';
-		if ( $brief && $same_day ) {
-			$format = substr( $s, 0, 4 ) === wp_date( 'Y' ) ? 'l · H:i' : 'l Y · H:i';
-		}
+		// Keep the date readable independently of the decorative day/month badge.
+		$format = $brief && $same_day ? 'D j M Y · H:i' : 'D j M Y, H:i';
 		$out = self::format_dt( $s, $tz, $format );
 		if ( $e && $e !== $s ) {
 			if ( $same_day ) {
@@ -588,8 +586,16 @@ final class Event_Feed_Calendar {
 			);
 		}
 
-		$details['facebook'] = Event_Feed_Calendar_Hub::facebook_url( $post_id );
-		return $details;
+		$details['facebook']    = Event_Feed_Calendar_Hub::facebook_url( $post_id );
+		$details['attribution'] = '';
+
+		/**
+		 * Filters the display details used on event cards and single pages.
+		 *
+		 * @param array $details Includes optional plain-text attribution and category links (cats).
+		 * @param int   $post_id Event post ID.
+		 */
+		return apply_filters( 'event_feed_calendar_event_details', $details, (int) $post_id );
 	}
 
 	/**
@@ -707,15 +713,20 @@ final class Event_Feed_Calendar {
 	public static function details_markup( array $details ) {
 		?>
 		<div class="efc-details">
+			<?php if ( ! empty( $details['attribution'] ) ) : ?>
+				<div class="efc-detail efc-attribution"><?php echo esc_html( $details['attribution'] ); ?></div>
+			<?php endif; ?>
 			<?php if ( $details['when'] ) : ?>
 				<div class="efc-detail efc-when"><strong><?php esc_html_e( 'When', 'event-feed-calendar' ); ?>:</strong> <?php echo wp_kses_post( $details['when'] ); ?></div>
 			<?php endif; ?>
-			<?php if ( $details['venue'] ) : ?>
+			<?php if ( $details['venue'] ) :
+				$address = trim( $details['venue']['address'] );
+				?>
 				<div class="efc-detail efc-venue">
 					<strong><?php esc_html_e( 'Venue', 'event-feed-calendar' ); ?>:</strong>
 					<a href="<?php echo esc_url( $details['venue']['url'] ); ?>"><?php echo esc_html( $details['venue']['name'] ); ?></a>
-					<?php if ( $details['venue']['address'] ) : ?>
-						<span class="efc-address"><?php echo esc_html( $details['venue']['address'] ); ?></span>
+					<?php if ( '' !== $address && $address !== trim( $details['venue']['name'] ) ) : ?>
+						<span class="efc-address"><?php echo esc_html( $address ); ?></span>
 					<?php endif; ?>
 				</div>
 			<?php endif; ?>
