@@ -1,7 +1,7 @@
 # Event Feed plugins: clean-room replacement for The Events Calendar + Event Aggregator
 
 Two independent WordPress plugins, built from scratch (no code from The Events
-Calendar / Modern Tribe). Both include the same RFC 5545 ICS engine:
+Calendar / Modern Tribe). Both include an RFC 5545 ICS engine.
 
 - **Event Feed Importer** — for keeping The Events Calendar (free, GPL) and
   replacing only the paid Event Aggregator import service.
@@ -14,7 +14,8 @@ Choose ONE:
 | Situation | Install |
 |---|---|
 | You want to keep using The Events Calendar (it stays free forever) | `event-feed-importer.zip` |
-| You want out of the vendor ecosystem entirely | `event-feed-calendar.zip` |
+| Standalone calendar with ICS, website and Facebook sources | [Full Calendar ZIP](event-feed-calendar.zip) |
+| Standalone calendar with ICS sources only | [WordPress.org candidate ZIP](distribution/calendar/event-feed-calendar.zip) |
 
 ## Install
 
@@ -29,7 +30,27 @@ ZIP for your setup and activate it.
   and imports now use WordPress's URL checks for every request and redirect.
   The old filter has been removed. Remote calendars are limited to 5 MiB.
 - **Calendar** can replace The Events Calendar. Keep the old plugin active
-  during migration and start with an unused archive slug.
+  during migration and start with an unused archive slug. Both editions
+  require WordPress 6.0+ and PHP 7.4+.
+
+### Upgrading Calendar to 1.3.0
+
+Back up the site. Both editions use the same plugin folder. Use **Replace
+current with uploaded** to switch in place. Deleting the plugin through
+WordPress removes its settings, subscribers and RSVP records.
+
+- Sites using Facebook or website sources should install the **full Calendar
+  ZIP** before the directory listing goes live. Its Update URI prevents
+  WordPress.org from offering the ICS-only edition as an automatic update.
+  Update the full edition manually.
+- The **directory ZIP** pauses non-ICS sources. Their settings, events and
+  import history stay in place. Switching back to the full ZIP resumes
+  them. Review **Events → Feeds & Import** after switching.
+- Both editions use WordPress's safe HTTP requests and limit remote feeds
+  to 5 MiB. Retest internal feeds that used `efc_fetch_allow_private`, which
+  was removed. Enable forecasts explicitly if you want weather and tide data.
+  Clear cached calendar pages and compare custom template overrides with
+  the updated templates.
 
 ## Google Calendar setup (works with both plugins)
 
@@ -44,7 +65,11 @@ ZIP for your setup and activate it.
 4. Preview the source, save the settings to start the schedule, then use
    "Run now". The manual run reads saved sources only.
 
-## Source types (Event Feed Calendar v1.1+)
+## Calendar sources
+
+Both editions accept iCalendar URLs and local ICS files. Only the full
+edition accepts `fb` and `html` sources. Use public pages only when
+you have permission to retrieve and republish their events.
 
 Each line in the Sources box is one source. Optional `Category ::` prefix
 first, then a type and URL:
@@ -216,13 +241,13 @@ and add `define( 'DISABLE_WP_CRON', true );` in `wp-config.php` if you like.
   Single event pages have directions and sharing options. Messenger requires
   a compatible app on mobile. Desktop users paste the copied link in Messenger.
   Choose public images in the editor to display a gallery once an event ends.
-- For an upcoming event within nine days, WordPress requests the nearest
-  forecast from [MET Norway](https://api.met.no/weatherapi/locationforecast/2.0/documentation)
+- When **Forecasts** is enabled, WordPress requests the nearest
+  forecast for events within nine days from [MET Norway](https://api.met.no/weatherapi/locationforecast/2.0/documentation)
   and, in the Norwegian region, daily high and low tide predictions from
   [Kartverket](https://vannstand.kartverket.no/tideapi_no.html). Requests use
   rounded public coordinates, the site URL and, for tides, the date. Results
   are cached for an hour. Unavailable data is omitted. Times use the site
-  timezone. Administrators can turn these requests off under Feeds & Import.
+  timezone. Requests are off by default, including on upgrade.
   Review your privacy notice before enabling services that handle visitor data.
 - Cards and event pages prefer the featured image. ICS IMAGE and image ATTACH
   can supply covers. By default a remote cover loads in the visitor's browser.
@@ -306,6 +331,17 @@ batching, unsubscribe, admin permissions, invitations, search, CSV export,
 removal and notification history. They remove test subscriptions at the end.
 Use the migration checks above to verify the real theme and feed separately.
 
+Run this extra suite on a fresh site with the **directory ZIP** active.
+It exercises mixed settings, scheduled imports, previews, private feed URLs
+and interrupted downloads with mocked HTTP responses.
+
+```sh
+EFC_TEST_WP=/path/to/disposable/wordpress php tests/calendar-directory-test.php
+```
+
+See the [WordPress.org guide](docs/wordpress-org.md#event-feed-calendar)
+to build and verify both Calendar ZIPs.
+
 ## Uninstalling
 
 Deactivating keeps all data. Deleting the plugin removes only its own
@@ -329,7 +365,9 @@ event-feed-importer/          # ICS auto-import into The Events Calendar
   includes/class-ics-parser.php
   includes/class-importer.php # writes tribe_events + TEC meta
 event-feed-calendar/          # full standalone rewrite
-  event-feed-calendar.php     # bootstrap, activation, cron, settings, source parsing
+  event-feed-calendar.php     # full edition loader
+  includes/class-plugin.php   # activation, cron, settings, source parsing
+  includes/class-web-sources.php # full edition website and Facebook imports
   includes/class-post-types.php
   includes/class-alerts.php   # opt-in subscriptions and event mail queue
   includes/class-subscribers.php # subscriber management, CSV and notification history
@@ -348,6 +386,11 @@ event-feed-calendar/          # full standalone rewrite
   templates/archive.php
   templates/single-event.php
   assets/calendar.css
+distribution/calendar/        # ICS-only release
+  event-feed-calendar.php     # directory loader
+  readme.txt                  # WordPress.org listing
+  event-feed-calendar.zip     # submission ZIP
+  assets/                     # screenshots for SVN
 tests/
   fixtures/google-export.ics  # Google-style ICS fixture with VTIMEZONEs
   fixtures/jsonld-site.html    # schema.org Event fixture
