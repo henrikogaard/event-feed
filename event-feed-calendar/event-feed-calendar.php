@@ -3,7 +3,7 @@
  * Plugin Name: Event Feed Calendar
  * Description: Publish events, sync iCalendar feeds and import public website and Facebook events.
  * Update URI: https://github.com/henrikogaard/event-feed
- * Version: 1.3.3
+ * Version: 1.4.0
  * Author: Henrik Øgård
  * Requires at least: 6.0
  * Requires PHP: 7.4
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'EVENT_FEED_CALENDAR_VERSION', '1.3.3' );
+define( 'EVENT_FEED_CALENDAR_VERSION', '1.4.0' );
 define( 'EVENT_FEED_CALENDAR_PLUGIN_FILE', __FILE__ );
 define( 'EVENT_FEED_CALENDAR_PATH', plugin_dir_path( __FILE__ ) );
 

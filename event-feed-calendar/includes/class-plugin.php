@@ -11,6 +11,7 @@ require_once EVENT_FEED_CALENDAR_PATH . 'includes/class-ics-parser.php';
 require_once EVENT_FEED_CALENDAR_PATH . 'includes/class-grid.php';
 require_once EVENT_FEED_CALENDAR_PATH . 'includes/class-post-types.php';
 require_once EVENT_FEED_CALENDAR_PATH . 'includes/class-importer.php';
+require_once EVENT_FEED_CALENDAR_PATH . 'includes/class-edits.php';
 require_once EVENT_FEED_CALENDAR_PATH . 'includes/class-calendar.php';
 require_once EVENT_FEED_CALENDAR_PATH . 'includes/class-shortcodes.php';
 require_once EVENT_FEED_CALENDAR_PATH . 'includes/class-widget.php';
@@ -30,6 +31,7 @@ final class Event_Feed_Calendar_Plugin {
 	public static function init() {
 		add_action( 'init', array( __CLASS__, 'load_translations' ), 1 );
 		Event_Feed_Calendar_Post_Types::init();
+		Event_Feed_Calendar_Edits::init();
 		Event_Feed_Calendar::init();
 		Event_Feed_Calendar_Shortcodes::init();
 		Event_Feed_Calendar_Alerts::init();

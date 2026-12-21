@@ -554,3 +554,21 @@ msgstr "Slå av påmelding og ventelister"
 
 msgid "RSVPs and waiting lists are separate from email alerts. Site administrators can see your email address on the relevant list. Use the link in your confirmation email to withdraw. Scheduled cleanup removes both lists 30 days after the event."
 msgstr "Påmelding og ventelister er uavhengige av e-postvarsler. Administratorer kan se e-postadressen din på listen du står på. Bruk lenken i bekreftelsen for å melde deg av. Begge listene slettes automatisk 30 dager etter aktiviteten."
+
+msgid "Keep local values"
+msgstr "Behold lokale verdier"
+
+msgid "Dates and times"
+msgstr "Dato og klokkeslett"
+
+msgid "Title"
+msgstr "Tittel"
+
+msgid "Description"
+msgstr "Beskrivelse"
+
+msgid "Editing a field protects it automatically. Uncheck it and save to use the source value on the next import. Cancellations still apply."
+msgstr "Når du endrer et felt, beholder du verdien ved import. Fjern krysset og lagre for å hente verdien fra kilden ved neste import. Avlysninger gjelder fortsatt."
+
+msgid "(restores on next import)"
+msgstr "(hentes fra kilden ved neste import)"

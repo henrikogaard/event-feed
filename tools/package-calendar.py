@@ -22,6 +22,7 @@ COMMON = (
     "includes/class-alerts.php",
     "includes/class-bulletins.php",
     "includes/class-calendar.php",
+    "includes/class-edits.php",
     "includes/class-grid.php",
     "includes/class-hub.php",
     "includes/class-ics-parser.php",

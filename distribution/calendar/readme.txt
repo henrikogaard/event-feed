@@ -4,7 +4,7 @@ Tags: events, calendar, ics, rsvp, subscriptions
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.3
+Stable tag: 1.4.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -35,6 +35,14 @@ For a one-time import, select a local file under **Import an .ics file** and cho
 
 == Frequently Asked Questions ==
 
+= Can I correct an imported event? =
+
+Yes. Edit its dates and times, title, description, website, venue, organizer or categories in WordPress. Changes stay local to that occurrence. Other fields keep syncing. Cancellations and removals still follow the source policy.
+
+Under **Keep local values**, check a field to protect its current value. Uncheck it and save to replace it with the source value at the next import, even if the source is unchanged. Restoring categories replaces the entire category selection.
+
+On upgrade, review older edits before the first import. If the source has already changed, the previous version may not have enough information to identify every earlier edit.
+
 = Which calendar links work? =
 
 Use a direct ICS link that your server can download without an interactive login. The plugin converts `webcal://` links to HTTPS. For Google Calendar, see [Google's iCal address instructions](https://support.google.com/calendar/answer/37648). Keep private links out of screenshots and support requests.
@@ -47,7 +55,7 @@ Back up your site and check **Sources** first. The WordPress.org package imports
 
 By default, WordPress checks feeds hourly for events from 30 days ago through the next 12 months. WP-Cron depends on site traffic, so quiet sites can run late. Remote feeds are limited to 5 MiB.
 
-Imports run one way. Source changes can overwrite local edits to imported fields. Events are matched by source, identifier and occurrence. Changing a feed URL or importing the same calendar by file and URL can create duplicates.
+Imports run one way. Events are matched by source, identifier and occurrence. Changing a feed URL or importing the same calendar by file and URL can create duplicates.
 
 = What happens if an event disappears? =
 
@@ -126,6 +134,9 @@ Only administrators see the two lists in the event editor. The waiting list foll
 
 == Changelog ==
 
+= 1.4.0 =
+* Protects local corrections to imported events and lets editors return individual fields to the source.
+
 = 1.3.3 =
 * Shows the complete date on event cards and omits duplicate venue addresses.
 * Allows themes to label external events on cards and event pages.
@@ -144,5 +155,5 @@ Only administrators see the two lists in the event editor. The waiting list foll
 
 == Upgrade Notice ==
 
-= 1.3.3 =
+= 1.4.0 =
 Back up your site before switching. This package imports ICS only. Existing settings and events remain in place, but Facebook and website sources stop updating. Clear cached calendar pages after upgrading. Enable waiting lists individually on eligible events.

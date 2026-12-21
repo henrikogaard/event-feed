@@ -33,12 +33,17 @@ ZIP for your setup and activate it.
   during migration and start with an unused archive slug. Both editions
   require WordPress 6.0+ and PHP 7.4+.
 
-### Upgrading Calendar to 1.3.3
+### Upgrading Calendar to 1.4.0
 
 Back up the site. Both editions use the same plugin folder. Use **Replace
 current with uploaded** to switch in place. Deleting the plugin through
 WordPress removes its settings, subscribers and RSVP records.
 
+- Review older corrections under **Keep local values** before the first
+  sync. Calendar compares existing events with the last unchanged source
+  revision. If the source has changed since the last import, the old event
+  key can still identify a changed start on a standalone event. Other
+  older edits may need to be checked manually.
 - Sites using Facebook or website sources should install the **full Calendar
   ZIP** before the directory listing goes live. Its Update URI prevents
   WordPress.org from offering the ICS-only edition as an automatic update.
@@ -143,6 +148,16 @@ trigger it from the system crontab instead (recommended):
 and add `define( 'DISABLE_WP_CRON', true );` in `wp-config.php` if you like.
 
 ## Event Feed Calendar specifics
+
+- WordPress edits to the title, description, website, dates and times,
+  venue, organizer and categories are protected per occurrence. Dates,
+  times, time zone and all-day status stay together. This applies to both
+  editions, including file reimports. Other fields continue to update.
+- In **Event details → Keep local values**, check a field to protect it
+  without changing it. Uncheck a field and save to restore it from the
+  next successful import, including an unchanged source. Restoring
+  categories replaces the whole selection. A subsequent local edit before
+  the next import protects the field again.
 
 - Explicit cancellations apply the removal policy immediately. Missing
   events that have already started stay in the archive. A future event
@@ -337,6 +352,7 @@ registers a test post type for the legacy records.
 
 ```sh
 EFC_TEST_WP=/path/to/disposable/wordpress php tests/wordpress-test.php
+EFC_TEST_WP=/path/to/disposable/wordpress php tests/calendar-edits-test.php
 EFC_TEST_WP=/path/to/disposable/wordpress php tests/alerts-test.php
 EFC_TEST_WP=/path/to/disposable/wordpress php tests/hub-test.php
 ```
