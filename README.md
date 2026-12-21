@@ -18,18 +18,27 @@ Choose ONE:
 
 ## Install
 
-1. WordPress admin → Plugins → Add New → Upload Plugin → pick the zip →
-   Activate.
-2. For a replacement, keep The Events Calendar active during migration.
-   Start with an unused archive slug, then follow the migration steps below.
+In WordPress admin, go to **Plugins → Add New → Upload Plugin**, choose the
+ZIP for your setup and activate it.
+
+- **Importer** requires WordPress 6.9+, PHP 7.4+ and an active copy of
+  [The Events Calendar](https://wordpress.org/plugins/the-events-calendar/).
+  See the [Importer guide](event-feed-importer/readme.txt) for supported feeds,
+  removal behavior, privacy and file uploads. When upgrading to 1.0.2, retest
+  any internal feed that used the `efi_fetch_allow_private` filter. Previews
+  and imports now use WordPress's URL checks for every request and redirect.
+  The old filter has been removed. Remote calendars are limited to 5 MiB.
+- **Calendar** can replace The Events Calendar. Keep the old plugin active
+  during migration and start with an unused archive slug.
 
 ## Google Calendar setup (works with both plugins)
 
 1. Google Calendar → gear → Settings → select the calendar.
 2. "Integrate calendar" → **Secret address in iCal format** → copy the URL
    (ends in `basic.ics`).
-3. Paste it into the sources box (Events → Feeds & Import):
-   - one source per line;
+3. Open **Events → ICS Feeds** for Importer or **Events → Feeds & Import**
+   for Calendar. Paste the URL into the feed list.
+   - one source per line
    - optional category prefix: `Concerts :: https://.../basic.ics`
    - `webcal://` links are converted automatically.
 4. Preview the source, save the settings to start the schedule, then use
@@ -269,10 +278,19 @@ php tests/grid-test.php     # 31 checks: month grid bucketing math
 php tests/scraper-test.php  # 70 checks: CSS selectors, date parsing, JSON-LD, Facebook extraction
 ```
 
-The integration suite writes synthetic posts, options and cron entries.
-Run it only on a disposable WordPress installation with both repository
-plugins active and The Events Calendar absent. It registers a test post
-type for the legacy records.
+Integration tests write synthetic posts, options and cron entries. Use
+fresh disposable WordPress sites with administrator ID 1 for each suite.
+
+For Importer, activate The Events Calendar and Event Feed Importer with
+default settings. The suite intercepts the test feed and runs WordPress's
+uninstall routine at the end.
+
+```sh
+EFC_TEST_WP=/path/to/disposable/wordpress php tests/importer-test.php
+```
+
+For Calendar, activate Event Feed Calendar alone. The migration test
+registers a test post type for the legacy records.
 
 ```sh
 EFC_TEST_WP=/path/to/disposable/wordpress php tests/wordpress-test.php
@@ -282,10 +300,10 @@ EFC_TEST_WP=/path/to/disposable/wordpress php tests/hub-test.php
 
 It checks event updates, interrupted imports, migration across batches,
 schedule recovery, translation, shortcodes and Oslo daylight saving time.
-Run the alerts and hub suites separately on fresh databases with administrator ID 1. It captures
-mail through `pre_wp_mail`, exercises signup, confirmation, publication,
+The alerts and hub suites capture mail through `pre_wp_mail` and exercise
+signup, confirmation, publication,
 batching, unsubscribe, admin permissions, invitations, search, CSV export,
-removal and notification history. It removes test subscriptions at the end.
+removal and notification history. They remove test subscriptions at the end.
 Use the migration checks above to verify the real theme and feed separately.
 
 ## Uninstalling
@@ -305,7 +323,9 @@ Event Feed Calendar and Event Feed Importer are licensed under the
 
 ```
 event-feed-importer/          # ICS auto-import into The Events Calendar
+  readme.txt                  # directory listing and usage guide
   event-feed-importer.php     # bootstrap: settings page, cron, actions
+  uninstall.php               # remove the plugin's settings and scheduled job
   includes/class-ics-parser.php
   includes/class-importer.php # writes tribe_events + TEC meta
 event-feed-calendar/          # full standalone rewrite

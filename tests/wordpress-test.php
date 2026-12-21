@@ -1,5 +1,5 @@
 <?php
-// Run with PHP CLI against a disposable WordPress site with both plugins active.
+// Run with PHP CLI on a disposable site with Event Feed Calendar active.
 if ( 'cli' !== PHP_SAPI || ! getenv( 'EFC_TEST_WP' ) ) {
 	exit( 1 );
 }
@@ -24,7 +24,11 @@ update_option( EFC_Plugin::OPT_SETTINGS, $settings );
 EFC_Plugin::reschedule();
 verify_calendar( ! wp_next_scheduled( EFC_Plugin::CRON ), 'no schedule without sources' );
 register_post_type( 'tribe_events', array( 'public' => true ) );
-foreach ( array( 'EFC_Importer', 'EFI_Importer' ) as $class ) {
+// Exercise the importer against the migration fixture. Real dependency and
+// activation behavior is tested separately in importer-test.php.
+require_once __DIR__ . '/../event-feed-importer/includes/class-ics-parser.php';
+require_once __DIR__ . '/../event-feed-importer/includes/class-importer.php';
+foreach ( array( 'EFC_Importer', 'Event_Feed_Importer' ) as $class ) {
 	$id = uniqid();
 	$start = gmdate( 'Ymd', time() + DAY_IN_SECONDS );
 	$ics = "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:$id\nDTSTART:{$start}T120000Z\nSUMMARY:Original\nEND:VEVENT\nEND:VCALENDAR";

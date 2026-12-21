@@ -10,10 +10,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-final class EFI_Importer {
+final class Event_Feed_Importer {
 
+	// Keep the original option and post meta names across plugin upgrades.
 	const OPT_STATE = 'efi_state';
 	const OPT_LOG   = 'efi_log';
+	const MAX_FEED_BYTES = 5242880;
 
 	/** @var array<string, int> Recent series lookups within the current run. */
 	private static $series_cache = array();
@@ -21,43 +23,26 @@ final class EFI_Importer {
 	/**
 	 * Import all configured feeds. Returns a per-feed report.
 	 *
-	 * @return array[] Each entry: { url, category, summary }
+	 * @return array[] Each entry: { label, category, summary }
 	 */
 	public static function run_feeds() {
-		$settings = EFI_Plugin::get_settings();
+		$settings = Event_Feed_Plugin::get_settings();
 		$reports  = array();
-		foreach ( EFI_Plugin::get_feeds() as $feed ) {
+		foreach ( Event_Feed_Plugin::get_feeds() as $feed ) {
 			$report = array(
-				'url'      => $feed['url'],
+				'label'    => Event_Feed_Plugin::feed_label( $feed ),
 				'category' => $feed['category'],
 				'summary'  => array(),
 			);
-			$resp = self::fetch( $feed['url'] );
+			$resp = post_type_exists( 'tribe_events' )
+				? self::fetch( $feed['url'] )
+				: new WP_Error( 'event_feed_dependency', __( 'The Events Calendar plugin is not active.', 'event-feed-importer' ) );
 			if ( is_wp_error( $resp ) ) {
-				self::log( 'Feed failed (' . $feed['id'] . '): ' . $resp->get_error_message(), 'error' );
 				$report['summary'] = array( 'ok' => 0, 'error' => $resp->get_error_message() );
-				self::save_feed_state( $feed['id'], array(), $report['summary'], true );
-				$reports[] = $report;
-				continue;
+				self::record_failure( $feed['id'], $report['summary'] );
+			} else {
+				$report['summary'] = self::import_content( wp_remote_retrieve_body( $resp ), $feed['id'], $feed['category'], $settings );
 			}
-			$code = (int) wp_remote_retrieve_response_code( $resp );
-			$body = (string) wp_remote_retrieve_body( $resp );
-			if ( 200 !== $code ) {
-				$msg = 'HTTP ' . $code . ' fetching feed.';
-				self::log( 'Feed failed (' . $feed['id'] . '): ' . $msg, 'error' );
-				$report['summary'] = array( 'ok' => 0, 'error' => $msg );
-				self::save_feed_state( $feed['id'], array(), $report['summary'], true );
-				$reports[] = $report;
-				continue;
-			}
-			if ( '' === trim( $body ) ) {
-				self::log( 'Feed returned an empty body (' . $feed['id'] . ').', 'error' );
-				$report['summary'] = array( 'ok' => 0, 'error' => 'Empty response body.' );
-				self::save_feed_state( $feed['id'], array(), $report['summary'], true );
-				$reports[] = $report;
-				continue;
-			}
-			$report['summary'] = self::import_content( $body, $feed['id'], $feed['category'], $settings );
 			$reports[] = $report;
 		}
 		return $reports;
@@ -87,9 +72,9 @@ final class EFI_Importer {
 		);
 
 		if ( ! post_type_exists( 'tribe_events' ) ) {
-			$summary['ok']     = 0;
-			$summary['error']  = 'The Events Calendar plugin is not active.';
-			self::log( $summary['error'], 'error' );
+			$summary['ok']    = 0;
+			$summary['error'] = __( 'The Events Calendar plugin is not active.', 'event-feed-importer' );
+			self::record_failure( $feed_id, $summary );
 			return $summary;
 		}
 
@@ -98,19 +83,21 @@ final class EFI_Importer {
 		$window_start = $now->modify( '-' . max( 0, (int) $settings['backfill_days'] ) . ' days' );
 		$window_end   = $now->modify( '+' . max( 1, (int) $settings['horizon_months'] ) . ' months' );
 
-		$parsed = EFI_ICS_Parser::parse( $ics, array(
+		$parsed = Event_Feed_ICS_Parser::parse( $ics, array(
 			'default_tz'   => wp_timezone(),
 			'window_start' => $window_start,
 			'window_end'   => $window_end,
 		) );
 		if ( null !== $parsed['error'] ) {
 			$summary['ok']    = 0;
-			$summary['error'] = $parsed['error'];
-			self::log( 'Parse error: ' . $parsed['error'], 'error' );
+			$summary['error'] = __( 'Expected a complete iCalendar file.', 'event-feed-importer' );
+			self::record_failure( $feed_id, $summary );
 			return $summary;
 		}
-		foreach ( $parsed['warnings'] as $w ) {
-			self::log( $w, 'warning' );
+		// Parser diagnostics can include private feed data. Keep them out of the log.
+		if ( $parsed['truncated'] || $parsed['warnings'] || preg_match( '/^X-EFC-PARTIAL:TRUE\s*$/mi', $ics ) ) {
+			$sweep = false;
+			self::log( __( 'The calendar is incomplete or has parsing warnings. Missing events were kept.', 'event-feed-importer' ), 'warning' );
 		}
 
 		$state = get_option( self::OPT_STATE, array() );
@@ -127,6 +114,15 @@ final class EFI_Importer {
 			: ( $parsed['calendar_name'] ? $parsed['calendar_name'] : $settings['category_default'] );
 
 		self::$series_cache = array();
+		// A moved single event gets a new occurrence key. Use the saved feed
+		// registry first, even before TEC has indexed the original post.
+		foreach ( $registry as $key => $post_id ) {
+			$separator = strrpos( $key, '@' );
+			if ( false !== $separator ) {
+				$uid = substr( $key, 0, $separator );
+				self::$series_cache[ $uid ] = isset( self::$series_cache[ $uid ] ) ? 0 : (int) $post_id;
+			}
+		}
 		$seen   = array();
 		$total  = 0;
 
@@ -144,7 +140,7 @@ final class EFI_Importer {
 		$summary['total'] = $total;
 		if ( $summary['errors'] ) {
 			$summary['ok'] = 0;
-			$summary['error'] = 'Some events could not be saved. No missing events were removed.';
+			$summary['error'] = __( 'Some events could not be saved. No missing events were removed.', 'event-feed-importer' );
 			$sweep = false;
 		}
 
@@ -158,7 +154,7 @@ final class EFI_Importer {
 				continue;
 			}
 			if ( ! $sweep ) {
-				// Manual upload: keep managing everything we ever imported.
+				// Preserve the registry for manual uploads and incomplete runs.
 				$seen[ $key ] = $post_id;
 				continue;
 			}
@@ -171,17 +167,20 @@ final class EFI_Importer {
 			if ( $key_ts < $win_s || $key_ts > $win_e ) {
 				continue;
 			}
-			if ( $parsed['truncated'] ) {
-				// Expansion hit the occurrence cap; assume nothing left the feed.
+			// TEC listings can exclude drafts. Keep a direct reference so a
+			// returning occurrence restores the same post, even on the next sync.
+			if ( get_post_meta( $post_id, '_efi_removed_status', true ) ) {
 				$seen[ $key ] = $post_id;
 				continue;
 			}
 			if ( self::remove_post( $post_id, $settings['removal'] ) ) {
 				$summary['removed']++;
 			}
+			if ( 'trash' !== $settings['removal'] && 'tribe_events' === get_post_type( $post_id ) ) {
+				$seen[ $key ] = $post_id;
+			}
 		}
 
-		unset( $state[ $feed_id ] );
 		$state[ $feed_id ] = array(
 			'posts' => $seen,
 			'last'  => array(
@@ -201,7 +200,8 @@ final class EFI_Importer {
 		if ( $summary['ok'] && $total > 0 ) {
 			self::log(
 				sprintf(
-					'Feed %1$s: %2$d events in feed - %3$d created, %4$d updated, %5$d unchanged, %6$d removed.',
+					/* translators: 1: feed ID, 2: total, 3: new, 4: updated, 5: unchanged, 6: removed. */
+					__( 'Feed %1$s: %2$d events in feed - %3$d created, %4$d updated, %5$d unchanged, %6$d removed.', 'event-feed-importer' ),
 					$feed_id,
 					$total,
 					$summary['created'],
@@ -233,9 +233,12 @@ final class EFI_Importer {
 		if ( $occ['cancelled'] ) {
 			if ( isset( $registry[ $occ['key'] ] ) ) {
 				$post_id = (int) $registry[ $occ['key'] ];
+				if ( 'trash' !== $settings['removal'] ) {
+					$seen[ $occ['key'] ] = $post_id;
+				}
 				if ( self::remove_post( $post_id, $settings['removal'] ) ) {
 					unset( $registry[ $occ['key'] ] );
-					self::log( 'Removed cancelled event "' . $occ['summary'] . '".', 'info' );
+					self::log( __( 'Removed a cancelled event.', 'event-feed-importer' ), 'info' );
 					return 'removed';
 				}
 			}
@@ -252,10 +255,16 @@ final class EFI_Importer {
 				unset( $registry[ $occ['key'] ] );
 			}
 		}
+		if ( ! $existing && ! empty( $occ['standalone'] ) ) {
+			$candidate = self::$series_cache[ $occ['series'] ] ?? 0;
+			if ( $candidate && 'tribe_events' === get_post_type( $candidate ) && get_post_meta( $candidate, '_efi_feed', true ) === $feed_id ) {
+				$existing = $candidate;
+			}
+		}
 		if ( ! $existing ) {
 			$existing = self::find_by_key( $full_key );
 		}
-		if ( ! $existing && ! empty( $occ['standalone'] ) ) {
+		if ( ! $existing && ! empty( $occ['standalone'] ) && ! isset( self::$series_cache[ $occ['series'] ] ) ) {
 			$existing = self::find_series_single( $occ['series'], $feed_id );
 		}
 
@@ -292,10 +301,11 @@ final class EFI_Importer {
 	 * @return int Post id, or 0 on failure.
 	 */
 	private static function write_post( $post_id, array $occ, $feed_id, $category, array $settings, $hash ) {
+		$title = sanitize_text_field( $occ['summary'] );
 		$args = array(
 			'post_type'    => 'tribe_events',
 			'post_status'  => $settings['post_status'],
-			'post_title'   => '' !== trim( $occ['summary'] ) ? $occ['summary'] : '(untitled)',
+			'post_title'   => '' !== $title ? $title : __( '(untitled)', 'event-feed-importer' ),
 			'post_content' => self::prepare_content( $occ ),
 		);
 		if ( $post_id ) {
@@ -316,7 +326,7 @@ final class EFI_Importer {
 
 		$post_id = $post_id ? wp_update_post( wp_slash( $args ), true ) : wp_insert_post( wp_slash( $args ), true );
 		if ( is_wp_error( $post_id ) || ! $post_id ) {
-			self::log( 'Could not save event "' . $occ['summary'] . '": ' . ( is_wp_error( $post_id ) ? $post_id->get_error_message() : 'unknown error' ), 'error' );
+			self::log( __( 'Could not save an event.', 'event-feed-importer' ), 'error' );
 			return 0;
 		}
 		$post_id = (int) $post_id;
@@ -331,26 +341,29 @@ final class EFI_Importer {
 		update_post_meta( $post_id, '_efi_hash', $hash );
 		update_post_meta( $post_id, '_efi_time', time() );
 
-		if ( '' !== trim( $occ['location'] ) ) {
-			$meta = array( '_VenueAddress' => sanitize_text_field( $occ['location'] ) );
+		$location = sanitize_text_field( $occ['location'] );
+		if ( '' !== $location ) {
+			$meta = array( '_VenueAddress' => $location );
 			if ( $occ['geo'] ) {
 				$meta['_VenueGeoLat'] = (string) $occ['geo'][0];
 				$meta['_VenueGeoLng'] = (string) $occ['geo'][1];
 			}
-			$venue_id = self::find_or_create_named( 'tribe_venue', trim( $occ['location'] ), $meta );
+			$venue_id = self::find_or_create_named( 'tribe_venue', $location, $meta );
 			if ( $venue_id ) {
 				update_post_meta( $post_id, '_EventVenueID', $venue_id );
 			}
 		}
-		if ( $occ['organizer'] && ( '' !== $occ['organizer']['name'] || '' !== $occ['organizer']['email'] ) ) {
-			$name = '' !== $occ['organizer']['name'] ? $occ['organizer']['name'] : $occ['organizer']['email'];
-			$org_id = self::find_or_create_named( 'tribe_organizer', $name, array( '_OrganizerEmail' => sanitize_email( $occ['organizer']['email'] ) ) );
+		if ( $occ['organizer'] ) {
+			$email = sanitize_email( $occ['organizer']['email'] );
+			$name  = sanitize_text_field( $occ['organizer']['name'] );
+			$org_id = self::find_or_create_named( 'tribe_organizer', '' !== $name ? $name : $email, array( '_OrganizerEmail' => $email ) );
 			if ( $org_id ) {
 				update_post_meta( $post_id, '_EventOrganizerID', $org_id );
 			}
 		}
-		if ( '' !== trim( (string) $category ) ) {
-			self::assign_category( $post_id, trim( (string) $category ) );
+		$category = sanitize_text_field( $category );
+		if ( '' !== $category ) {
+			self::assign_category( $post_id, $category );
 		}
 
 		return $post_id;
@@ -363,31 +376,30 @@ final class EFI_Importer {
 	 * @return array
 	 */
 	private static function event_meta( array $occ ) {
-		$meta = array();
+		$utc   = new DateTimeZone( 'UTC' );
+		$start = $occ['start'];
+		$end   = $occ['end'];
 		if ( $occ['all_day'] ) {
-			$end_src = $occ['end']->getTimestamp() > $occ['start']->getTimestamp()
-				? $occ['end']->modify( '-1 second' )
-				: $occ['start'];
-			$site_tz = wp_timezone();
-			$meta['_EventStartDate']    = $occ['start']->format( 'Y-m-d' ) . ' 00:00:00';
-			$meta['_EventEndDate']     = $end_src->format( 'Y-m-d' ) . ' 23:59:59';
-			$meta['_EventStartDateUTC'] = $occ['start']->format( 'Y-m-d' ) . ' 00:00:00';
-			$meta['_EventEndDateUTC']   = $end_src->format( 'Y-m-d' ) . ' 23:59:59';
-			$meta['_EventTimezone']     = $site_tz->getName();
-			$meta['_EventTimezoneAbbr'] = ( new DateTimeImmutable( 'now', $site_tz ) )->format( 'T' );
-			$meta['_EventAllDay']       = 'yes';
+			// ICS dates have no timezone and an exclusive end. TEC stores inclusive
+			// site-local dates alongside the corresponding UTC instants.
+			$zone  = wp_timezone();
+			$start = new DateTimeImmutable( $start->format( 'Y-m-d' ), $zone );
+			$end   = new DateTimeImmutable( $end->format( 'Y-m-d' ), $zone );
+			$end   = $end > $start ? $end->modify( '-1 second' ) : $start->setTime( 23, 59, 59 );
 		} else {
-			$utc = new DateTimeZone( 'UTC' );
-			$meta['_EventStartDate']    = $occ['start']->format( 'Y-m-d H:i:s' );
-			$meta['_EventEndDate']      = $occ['end']->format( 'Y-m-d H:i:s' );
-			$meta['_EventStartDateUTC'] = $occ['start']->setTimezone( $utc )->format( 'Y-m-d H:i:s' );
-			$meta['_EventEndDateUTC']   = $occ['end']->setTimezone( $utc )->format( 'Y-m-d H:i:s' );
-			$meta['_EventTimezone']     = $occ['tzid'];
-			$meta['_EventTimezoneAbbr'] = $occ['start']->format( 'T' );
-			$meta['_EventAllDay']       = '';
+			$end = $end->setTimezone( $start->getTimezone() );
 		}
-		$meta['_EventURL'] = esc_url_raw( $occ['url'] );
-		return $meta;
+		return array(
+			'_EventStartDate'    => $start->format( 'Y-m-d H:i:s' ),
+			'_EventEndDate'      => $end->format( 'Y-m-d H:i:s' ),
+			'_EventStartDateUTC' => $start->setTimezone( $utc )->format( 'Y-m-d H:i:s' ),
+			'_EventEndDateUTC'   => $end->setTimezone( $utc )->format( 'Y-m-d H:i:s' ),
+			'_EventDuration'     => $end->getTimestamp() - $start->getTimestamp(),
+			'_EventTimezone'     => $start->getTimezone()->getName(),
+			'_EventTimezoneAbbr' => $start->format( 'T' ),
+			'_EventAllDay'       => $occ['all_day'] ? 'yes' : '',
+			'_EventURL'          => esc_url_raw( $occ['url'], array( 'http', 'https' ) ),
+		);
 	}
 
 	/**
@@ -457,7 +469,7 @@ final class EFI_Importer {
 			'update_post_meta_cache' => false,
 			'update_post_term_cache' => false,
 			'no_found_rows'          => true,
-			'suppress_filters'       => true,
+			'suppress_filters'       => false,
 		) );
 		return ! empty( $posts ) ? (int) $posts[0] : 0;
 	}
@@ -470,9 +482,6 @@ final class EFI_Importer {
 	 * @return int
 	 */
 	private static function find_series_single( $series, $feed_id ) {
-		if ( array_key_exists( $series, self::$series_cache ) ) {
-			return self::$series_cache[ $series ];
-		}
 		$posts = get_posts( array(
 			'post_type'              => 'tribe_events',
 			'post_status'            => 'any',
@@ -483,13 +492,12 @@ final class EFI_Importer {
 			'update_post_meta_cache' => false,
 			'update_post_term_cache' => false,
 			'no_found_rows'          => true,
-			'suppress_filters'       => true,
+			'suppress_filters'       => false,
 		) );
 		$found = ( 1 === count( $posts ) ) ? (int) $posts[0] : 0;
 		if ( $found && get_post_meta( $found, '_efi_feed', true ) !== $feed_id ) {
 			$found = 0;
 		}
-		self::$series_cache[ $series ] = $found;
 		return $found;
 	}
 
@@ -502,6 +510,9 @@ final class EFI_Importer {
 	 * @return int
 	 */
 	private static function find_or_create_named( $post_type, $title, array $meta = array() ) {
+		if ( '' === $title ) {
+			return 0;
+		}
 		$found = get_posts( array(
 			'post_type'              => $post_type,
 			'post_status'            => 'any',
@@ -511,7 +522,7 @@ final class EFI_Importer {
 			'update_post_meta_cache' => false,
 			'update_post_term_cache' => false,
 			'no_found_rows'          => true,
-			'suppress_filters'       => true,
+			'suppress_filters'       => false,
 		) );
 		if ( ! empty( $found ) ) {
 			return (int) $found[0];
@@ -522,7 +533,7 @@ final class EFI_Importer {
 			'post_title'  => $title,
 		) ), true );
 		if ( is_wp_error( $post_id ) || ! $post_id ) {
-			self::log( 'Could not create ' . $post_type . ' "' . $title . '".', 'error' );
+			self::log( __( 'Could not create a venue or organizer.', 'event-feed-importer' ), 'error' );
 			return 0;
 		}
 		foreach ( $meta as $k => $v ) {
@@ -542,7 +553,7 @@ final class EFI_Importer {
 		if ( ! $term ) {
 			$created = wp_insert_term( $name, 'tribe_events_cat' );
 			if ( is_wp_error( $created ) ) {
-				self::log( 'Could not create category "' . $name . '".', 'error' );
+				self::log( __( 'Could not create an event category.', 'event-feed-importer' ), 'error' );
 				return;
 			}
 			$term = get_term( (int) $created['term_id'] );
@@ -578,81 +589,64 @@ final class EFI_Importer {
 	}
 
 	/**
-	 * Store per-feed state after a run.
+	 * Record a failed attempt without discarding any existing event mapping.
 	 *
 	 * @param string $feed_id
-	 * @param array  $posts
-	 * @param array  $last
-	 * @param bool   $failure
+	 * @param array  $summary
 	 */
-	private static function save_feed_state( $feed_id, array $posts, array $last, $failure = false ) {
+	private static function record_failure( $feed_id, array $summary ) {
 		$state = get_option( self::OPT_STATE, array() );
 		if ( ! is_array( $state ) ) {
 			$state = array();
 		}
-		if ( $failure ) {
-			// Keep the existing registry so events are not swept on a
-			// transient fetch failure; only refresh the run stamp.
-			if ( isset( $state[ $feed_id ]['posts'] ) ) {
-				$posts = $state[ $feed_id ]['posts'];
-			}
-		}
-		$state[ $feed_id ] = array( 'posts' => $posts, 'last' => $last );
+		$state[ $feed_id ]['last'] = array( 't' => time() ) + $summary;
 		update_option( self::OPT_STATE, $state );
+		self::log(
+			sprintf(
+				/* translators: 1: feed ID, 2: error message. */
+				__( 'Feed %1$s failed. %2$s', 'event-feed-importer' ),
+				$feed_id,
+				$summary['error']
+			),
+			'error'
+		);
 	}
 
 	/**
-	 * Fetch a feed with a WordPress HTTP helper. Private/internal
-	 * addresses are refused unless the site itself runs locally or the
-	 * "efi_fetch_allow_private" filter opts in.
+	 * Fetch the same bounded, validated response for previews and imports.
 	 *
 	 * @param string $url
 	 * @return array|WP_Error
 	 */
-	private static function fetch( $url ) {
+	public static function fetch( $url ) {
 		$url = preg_replace( '#^webcal://#i', 'https://', trim( $url ) );
-		if ( ! self::url_allowed( $url ) ) {
-			return new WP_Error( 'efi_blocked_url', 'Requests to private or internal addresses are blocked by the importer.' );
-		}
-		return wp_remote_get( $url, array(
-			'timeout'     => 30,
-			'redirection' => 3,
-			'user-agent'  => 'EventFeedImporter/1.0 (+WordPress)',
+		$response = wp_safe_remote_get( $url, array(
+			'timeout'             => 30,
+			'redirection'         => 3,
+			'user-agent'          => 'EventFeedImporter/' . EVENT_FEED_IMPORTER_VERSION . ' (+WordPress)',
+			// Read one extra byte to detect silent truncation by the HTTP transport.
+			'limit_response_size' => self::MAX_FEED_BYTES + 1,
 		) );
-	}
-
-	/**
-	 * Whether the fetcher may request this URL.
-	 *
-	 * @param string $url
-	 * @return bool
-	 */
-	private static function url_allowed( $url ) {
-		if ( apply_filters( 'efi_fetch_allow_private', false ) ) {
-			return true;
+		if ( is_wp_error( $response ) ) {
+			// Transport messages can contain a private subscription URL.
+			return new WP_Error( 'event_feed_fetch_failed', __( 'Could not fetch the feed. Check that the URL is accessible from this site.', 'event-feed-importer' ) );
 		}
-		$host = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
-		if ( '' === $host ) {
-			return false;
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		if ( 200 !== $code ) {
+			return new WP_Error(
+				'event_feed_http_status',
+				/* translators: %d: HTTP response code. */
+				sprintf( __( 'The feed returned HTTP %d.', 'event-feed-importer' ), $code )
+			);
 		}
-		// The site's own host is always allowed (local development,
-		// testing and same-origin calendars).
-		$site_host = strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
-		if ( '' !== $site_host && $host === $site_host ) {
-			return true;
+		$body = wp_remote_retrieve_body( $response );
+		if ( strlen( $body ) > self::MAX_FEED_BYTES ) {
+			return new WP_Error( 'event_feed_too_large', __( 'The feed exceeds the 5 MiB download limit.', 'event-feed-importer' ) );
 		}
-		// Local/dev installs: allow everything so developers can test
-		// against localhost containers without touching the filter.
-		if ( '' !== $site_host && ( 'localhost' === $site_host || preg_match( '/^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/', $site_host ) ) ) {
-			return true;
+		if ( '' === trim( $body ) ) {
+			return new WP_Error( 'event_feed_empty', __( 'The feed returned an empty response.', 'event-feed-importer' ) );
 		}
-		$ip = filter_var( $host, FILTER_VALIDATE_IP ) ? $host : gethostbyname( $host );
-		if ( ! filter_var( $ip, FILTER_VALIDATE_IP ) ) {
-			// Unresolvable: let the HTTP layer produce the real error.
-			return true;
-		}
-		// Reject loopback/link-local/private/reserved ranges otherwise.
-		return (bool) filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE );
+		return $response;
 	}
 
 	/**
