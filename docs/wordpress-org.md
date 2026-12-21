@@ -16,10 +16,9 @@ The [Importer listing](../event-feed-importer/readme.txt) targets
 are required. The plugin declares this [dependency](https://make.wordpress.org/core/2024/03/05/introducing-plugin-dependencies-in-wordpress-6-5/)
 in its PHP header and checks for the events post type at runtime.
 
-Before the first submission, [register the maintainer's WordPress.org account](https://login.wordpress.org/register),
-enable two-factor authentication and add the exact public username to the
-listing's `Contributors` field. Rebuild and recheck `event-feed-importer.zip`
-after that edit. Confirm the proposed slug in the
+The listing credits [henrikogaard](https://profiles.wordpress.org/henrikogaard/)
+in its `Contributors` field. Submit from the maintainer's account with
+two-factor authentication enabled. Confirm the proposed slug in the
 [submission form](https://wordpress.org/plugins/developers/add/) before
 approval makes it permanent.
 
