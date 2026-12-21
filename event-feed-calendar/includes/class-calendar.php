@@ -20,7 +20,22 @@ final class EFC_Calendar {
 		add_action( 'admin_post_nopriv_efc_event_ics', array( __CLASS__, 'event_ics' ) );
 	}
 
+	// Public calendar filters and downloads are read-only, including on cached pages.
+	public static function query_text( $key, $default = '' ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- No state changes.
+		return isset( $_GET[ $key ] ) ? sanitize_text_field( wp_unslash( $_GET[ $key ] ) ) : $default;
+	}
+
 	public static function enqueue() {
+		$post = get_post();
+		if ( is_singular( EFC_Post_Types::PTYPE ) || is_post_type_archive( EFC_Post_Types::PTYPE )
+			|| is_tax( array( 'ef_event_cat', 'ef_venue', 'ef_organizer' ) ) || is_active_widget( false, false, 'efc_upcoming_widget' )
+			|| ( $post && ( has_shortcode( $post->post_content, 'event_calendar' ) || has_shortcode( $post->post_content, 'event_list' ) || has_shortcode( $post->post_content, 'eventlist' ) ) ) ) {
+			self::enqueue_styles();
+		}
+	}
+
+	public static function enqueue_styles() {
 		wp_enqueue_style( 'efc-calendar', plugins_url( 'assets/calendar.css', EFC_PLUGIN_FILE ), array(), filemtime( EFC_PATH . 'assets/calendar.css' ) );
 	}
 
@@ -504,9 +519,11 @@ final class EFC_Calendar {
 			}
 		} else {
 			if ( $creator ) {
+				/* translators: %s: event creator. */
 				$credits[] = sprintf( __( 'Created by %s', 'event-feed-calendar' ), $creator );
 			}
 			if ( $sharer ) {
+				/* translators: %s: person who shared the event. */
 				$credits[] = sprintf( __( 'Shared by %s', 'event-feed-calendar' ), $sharer );
 			}
 		}
@@ -622,7 +639,9 @@ final class EFC_Calendar {
 											</li>
 										<?php endforeach; ?>
 										<?php if ( $cell['more'] > 0 ) : ?>
-											<li class="efc-more"><a href="<?php echo esc_url( $cell['day_url'] ); ?>">+<?php echo esc_html( sprintf( __( '%d more', 'event-feed-calendar' ), $cell['more'] ) ); ?></a></li>
+											<li class="efc-more"><a href="<?php echo esc_url( $cell['day_url'] ); ?>">+<?php
+												/* translators: %d: Number of additional events that day. */
+												echo esc_html( sprintf( __( '%d more', 'event-feed-calendar' ), $cell['more'] ) ); ?></a></li>
 										<?php endif; ?>
 									</ul>
 								</td>
@@ -711,7 +730,7 @@ final class EFC_Calendar {
 	 * Public endpoint for published events only.
 	 */
 	public static function event_ics() {
-		$id = absint( $_GET['event'] ?? 0 );
+		$id = absint( self::query_text( 'event' ) );
 		$body = $id ? self::calendar_ics( $id ) : '';
 		if ( '' === $body ) {
 			wp_die( 'Event not found.', 'Event Feed Calendar', array( 'response' => 404 ) );
@@ -719,8 +738,13 @@ final class EFC_Calendar {
 		nocache_headers();
 		header( 'Content-Type: text/calendar; charset=utf-8' );
 		header( 'Content-Disposition: attachment; filename="event-' . $id . '.ics"' );
-		echo $body;
+		self::send_ics( $body );
 		exit;
+	}
+
+	private static function send_ics( $body ) {
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- calendar_ics() escapes RFC 5545 fields. HTML entities would corrupt the text/calendar payload.
+		echo $body;
 	}
 
 	public static function subscription_url() {
@@ -732,16 +756,16 @@ final class EFC_Calendar {
 	// Handle the exact archive child path before WordPress resolves a single post or redirects.
 	public static function serve_subscription( $wp ) {
 		$path = trim( wp_make_link_relative( self::subscription_url() ), '/' );
-		$request = wp_parse_url( $_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH );
-		if ( get_option( 'permalink_structure' ) ? trim( (string) $request, '/' ) !== $path : '1' !== ( $_GET['efc_calendar_ics'] ?? '' ) ) {
+		$request = wp_parse_url( esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ?? '' ) ), PHP_URL_PATH );
+		if ( get_option( 'permalink_structure' ) ? trim( (string) $request, '/' ) !== $path : '1' !== self::query_text( 'efc_calendar_ics' ) ) {
 			return;
 		}
 		status_header( 200 );
 		nocache_headers();
 		header( 'Content-Type: text/calendar; charset=utf-8' );
 		header( 'Content-Disposition: inline; filename="calendar.ics"' );
-		if ( 'HEAD' !== $_SERVER['REQUEST_METHOD'] ) {
-			echo self::calendar_ics();
+		if ( 'HEAD' !== sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ?? '' ) ) ) {
+			self::send_ics( self::calendar_ics() );
 		}
 		exit;
 	}

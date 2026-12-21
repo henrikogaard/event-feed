@@ -15,7 +15,14 @@ final class EFC_Subscribers {
 
 	public static function menu() {
 		$title = __( 'Subscribers', 'event-feed-calendar' );
-		add_submenu_page( 'edit.php?post_type=ef_event', $title, $title, 'manage_options', self::SLUG, array( __CLASS__, 'render' ) );
+		$hook = add_submenu_page( 'edit.php?post_type=ef_event', $title, $title, 'manage_options', self::SLUG, array( __CLASS__, 'render' ) );
+		if ( $hook ) {
+			add_action( 'admin_enqueue_scripts', static function ( $screen ) use ( $hook ) {
+				if ( $screen === $hook ) {
+					wp_enqueue_style( 'efc-subscribers', plugins_url( 'assets/subscribers.css', EFC_PLUGIN_FILE ), array(), EFC_VERSION );
+				}
+			} );
+		}
 	}
 
 	private static function url( $view ) {
@@ -76,17 +83,18 @@ final class EFC_Subscribers {
 	}
 
 	public static function handle() {
-		self::authorize( 'POST' === ( $_SERVER['REQUEST_METHOD'] ?? '' ) );
-		$op = sanitize_key( $_POST['operation'] ?? '' );
-		$nonce = $_POST['_efc_nonce'] ?? '';
+		self::authorize( 'POST' === sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ?? '' ) ) );
+		$op = sanitize_key( wp_unslash( $_POST['operation'] ?? '' ) );
+		$nonce = sanitize_text_field( wp_unslash( $_POST['_efc_nonce'] ?? '' ) );
 		$view = 'confirmed';
 		if ( 'remove' === $op || 'cancel' === $op ) {
-			$id = $_POST['subscriber'] ?? '';
-			self::authorize( is_string( $id ) && preg_match( '/^[a-f0-9]{64}$/D', $id ) );
+			$id = sanitize_text_field( wp_unslash( $_POST['subscriber'] ?? '' ) );
+			self::authorize( preg_match( '/^[a-f0-9]{64}$/D', $id ) );
 			$row = 'remove' === $op ? get_option( EFC_Alerts::PREFIX . $id ) : get_transient( 'efc_pending_' . $id );
 			self::authorize( $row && wp_verify_nonce( $nonce, self::action_key( $op, $id, $row ) ) );
 			if ( 'remove' === $op ) {
 				$result = delete_option( EFC_Alerts::PREFIX . $id ) ? 'removed' : 'error';
+				if ( 'removed' === $result ) EFC_Alerts::forget_pending( $id );
 			} else {
 				$view = 'pending';
 				EFC_Alerts::forget_pending( $id );
@@ -102,7 +110,8 @@ final class EFC_Subscribers {
 				exit;
 			}
 			$view = 'pending';
-			$result = EFC_Alerts::request_confirmation( wp_unslash( $_POST['email'] ?? '' ) );
+			$email = is_string( $_POST['email'] ?? null ) ? sanitize_email( is_email( trim( wp_unslash( $_POST['email'] ) ) ) ?: '' ) : false;
+			$result = EFC_Alerts::request_confirmation( $email );
 		}
 		wp_safe_redirect( add_query_arg( 'result', $result, self::url( $view ) ), 303 );
 		exit;
@@ -129,10 +138,13 @@ final class EFC_Subscribers {
 
 	public static function render() {
 		self::authorize();
-		$view = sanitize_key( $_GET['view'] ?? '' );
+		if ( isset( $_POST['efc_search'] ) || isset( $_POST['efc_page'] ) ) {
+			self::authorize( wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['_efc_list_nonce'] ?? '' ) ), 'efc_list_subscribers' ) );
+		}
+		$view = sanitize_key( wp_unslash( $_GET['view'] ?? '' ) );
 		$view = in_array( $view, array( 'pending', 'history' ), true ) ? $view : 'confirmed';
 		$search = 'history' === $view ? '' : sanitize_text_field( wp_unslash( $_POST['efc_search'] ?? '' ) );
-		$page = max( 1, absint( $_POST['efc_page'] ?? 1 ) );
+		$page = max( 1, absint( wp_unslash( $_POST['efc_page'] ?? 1 ) ) );
 		$totals = array( 'confirmed' => 0, 'pending' => 0 );
 		$rows = array();
 		$matches = 0;
@@ -177,7 +189,7 @@ final class EFC_Subscribers {
 			'failed'    => __( 'Could not send confirmation. Please try again later.', 'event-feed-calendar' ),
 			'error'     => __( 'Could not remove this record. Please try again.', 'event-feed-calendar' ),
 		);
-		$result = sanitize_key( $_GET['result'] ?? '' );
+		$result = sanitize_key( wp_unslash( $_GET['result'] ?? '' ) );
 		require EFC_PATH . 'templates/subscribers.php';
 	}
 }

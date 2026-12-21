@@ -1,0 +1,17 @@
+#efc-subscribers .efc-list-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 16px 0; }
+#efc-subscribers [role="search"] { display: flex; gap: 6px; flex-wrap: wrap; }
+#efc-subscribers .efc-search-email { width: 16em; max-width: 100%; }
+#efc-subscribers .efc-invite { margin: 0 0 18px; }
+#efc-subscribers .efc-invite summary { cursor: pointer; color: #135e96; font-weight: 600; }
+#efc-subscribers .efc-table-wrap { overflow-x: auto; }
+#efc-subscribers td { overflow-wrap: anywhere; }
+#efc-subscribers td summary { cursor: pointer; color: #b32d2e; }
+#efc-subscribers .efc-list-pages { margin-top: 12px; }
+
+@media screen and (max-width: 680px) {
+	#efc-subscribers .efc-search-email { flex: 1 1 12em; min-width: 0; }
+	#efc-subscribers thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+	#efc-subscribers tr, #efc-subscribers td { display: block; }
+	#efc-subscribers td[data-label] { display: grid; grid-template-columns: minmax(0, 32%) minmax(0, 1fr); gap: 8px; }
+	#efc-subscribers td[data-label]::before { content: attr(data-label); font-weight: 600; }
+}

@@ -51,9 +51,20 @@ add_filter( 'pre_http_request', function ( $pre, $args, $url ) use ( $start, &$r
 		: '<tide><data><waterlevel flag="high" time="' . gmdate( 'c', $start ) . '"/></data></tide>';
 	return array( 'response' => array( 'code' => 200 ), 'body' => $body );
 }, 10, 3 );
+hub_check( ! EFC_Hub::conditions( $id ) && 0 === $requests, 'forecasts off by default' );
+unset( $settings['enable_conditions'] );
+$settings['disable_conditions'] = false;
+update_option( EFC_Plugin::OPT_SETTINGS, $settings );
+hub_check( ! EFC_Hub::conditions( $id ) && 0 === $requests, 'legacy defaults do not opt in to forecasts' );
+$settings['enable_conditions'] = true;
+update_option( EFC_Plugin::OPT_SETTINGS, $settings );
 $lines = EFC_Hub::conditions( $id );
 hub_check( 2 === count( $lines ) && false !== strpos( $lines['MET Norway'], '8 m/s' ) && false !== strpos( $lines['Kartverket'], 'Flo' ), 'forecast and tide at event time' );
 hub_check( EFC_Hub::conditions( $id ) === $lines && 2 === $requests, 'provider responses cached' );
+$settings['enable_conditions'] = false;
+update_option( EFC_Plugin::OPT_SETTINGS, $settings );
+hub_check( ! EFC_Hub::conditions( $id ) && 2 === $requests, 'opting out also hides cached forecasts' );
+$settings['enable_conditions'] = true;
 $settings['archive_view'] = 'list';
 $settings['notice_title'] = 'Regular activities';
 $settings['notice_times'] = "Wednesday|18.00\nSunday|11.00";
@@ -91,11 +102,16 @@ foreach ( array( 'post_type' => 'ef_event', 'ef_event_cat' => 'open-water' ) as 
 	}
 }
 $guest = array( 'event' => $id, 'efc_email' => 'visitor@example.test' );
+$cache = wp_using_ext_object_cache( true );
 hub_post( 'rsvp', $guest );
 $confirm = token_for( 'attend' );
 $leave = token_for( 'leave' );
 hub_check( $confirm && $leave && ! EFC_Hub::guests( $id ), 'RSVP needs confirmation' );
+$booking = $id . '_' . explode( '.', $confirm )[1];
+hub_check( get_option( 'efc_booking_ref_' . $booking ), 'pending RSVP tracked for external cache cleanup' );
 hub_post( 'attend', array( 'efc_code' => $confirm ) );
+hub_check( ! get_option( 'efc_booking_ref_' . $booking ), 'confirmed RSVP clears pending reference' );
+wp_using_ext_object_cache( $cache );
 hub_post( 'attend', array( 'efc_code' => $confirm ) );
 hub_check( count( EFC_Hub::guests( $id ) ) === 1, 'idempotent RSVP' );
 $post = get_post( $id );
@@ -135,6 +151,7 @@ hub_check( 1 === count( $mail ) && 'instant@example.test' === $mail[0]['to'], 'm
 wp_update_post( array( 'ID' => $id, 'post_status' => 'draft' ) );
 EFC_Bulletins::changed( $id );
 hub_check( 2 === count( $mail ) && token_for( 'unsubscribe' ), 'withdrawal notification' );
+$cache = wp_using_ext_object_cache( true );
 hub_post( 'rsvp', $guest );
 hub_check( 2 === count( $mail ), 'no signup on unpublished event' );
 

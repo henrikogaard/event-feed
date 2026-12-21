@@ -23,12 +23,11 @@ final class EFC_Bulletins {
 		}
 	}
 
-	public static function preferences() {
-		$kinds = array_map( 'sanitize_key', (array) ( $_POST['kinds'] ?? array() ) );
+	public static function preferences( $kinds, $frequency, $changes, $remind ) {
 		return array(
 			'kinds' => array_values( array_intersect( array_keys( EFC_Plugin::filters() ), $kinds ) ),
-			'frequency' => 'weekly' === ( $_POST['frequency'] ?? '' ) ? 'weekly' : 'instant',
-			'changes' => ! empty( $_POST['changes'] ), 'remind' => ! empty( $_POST['remind'] ),
+			'frequency' => 'weekly' === $frequency ? 'weekly' : 'instant',
+			'changes' => $changes, 'remind' => $remind,
 		);
 	}
 

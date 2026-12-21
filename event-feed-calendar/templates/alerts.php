@@ -3,7 +3,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-$efc_result = sanitize_key( $_GET['efc_alert'] ?? '' );
+// This query parameter only selects a fixed status message after the form redirects.
+$efc_result = sanitize_key( EFC_Calendar::query_text( 'efc_alert' ) );
 $efc_messages = array(
 	'requested' => __( 'Check your inbox for a confirmation link. If already confirmed, no action is needed.', 'event-feed-calendar' ),
 	'attending' => __( 'Your attendance is confirmed. Keep your email to withdraw later.', 'event-feed-calendar' ),

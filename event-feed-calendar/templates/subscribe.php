@@ -28,7 +28,10 @@ $efc_outlook = 'https://outlook.live.com/calendar/0/addcalendar?url=' . rawurlen
 					<?php esc_html_e( 'Leave this field empty', 'event-feed-calendar' ); ?>
 					<input type="text" name="efc_website" value="" tabindex="-1" autocomplete="off">
 				</label>
-				<p id="efc-email-help"><?php esc_html_e( 'Enter your address to subscribe or change preferences. Confirm by email and unsubscribe at any time.', 'event-feed-calendar' ); ?></p>
+				<p id="efc-email-help"><?php
+					esc_html_e( 'Enter your address to subscribe or change preferences. Confirm by email and unsubscribe at any time.', 'event-feed-calendar' );
+					the_privacy_policy_link( ' ' );
+				?></p>
 				<input type="hidden" name="efc_preferences" value="1">
 				<details class="efc-preferences">
 					<summary><?php esc_html_e( 'Choose activities and frequency', 'event-feed-calendar' ); ?></summary>
@@ -47,7 +50,7 @@ $efc_outlook = 'https://outlook.live.com/calendar/0/addcalendar?url=' . rawurlen
 					<label><input type="checkbox" name="remind" value="1"> <?php esc_html_e( '24-hour reminders', 'event-feed-calendar' ); ?></label>
 				</details>
 				<div class="efc-copy">
-					<input type="email" required name="efc_email" aria-label="<?php esc_attr_e( 'Email address', 'event-feed-calendar' ); ?>" aria-describedby="efc-email-help" placeholder="<?php esc_attr_e( 'Email address', 'event-feed-calendar' ); ?>" autocomplete="email">
+					<input type="email" required name="efc_email" maxlength="254" aria-label="<?php esc_attr_e( 'Email address', 'event-feed-calendar' ); ?>" aria-describedby="efc-email-help" placeholder="<?php esc_attr_e( 'Email address', 'event-feed-calendar' ); ?>" autocomplete="email">
 					<button type="submit"><?php esc_html_e( 'Send confirmation', 'event-feed-calendar' ); ?></button>
 				</div>
 			</form>

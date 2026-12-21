@@ -162,6 +162,7 @@ EFC_Alerts::forget_pending( $limited_id );
 $messages = array();
 unset( $_SERVER['REMOTE_ADDR'] );
 test_post( 'signup', 'bad-email' );
+test_post( 'signup', 'invalid address@example.test' );
 test_post( 'signup', $address, false );
 check_alert( ! $messages, 'invalid addresses and missing nonces rejected' );
 test_post( 'signup', $address );
@@ -261,7 +262,7 @@ check_alert( class_exists( 'EFC_Subscribers' ), 'subscriber management available
 
 function subscribers_page( $view, $search = '', $page = 1 ) {
 	$_GET = array( 'view' => $view );
-	$_POST = array( 'efc_search' => $search, 'efc_page' => $page );
+	$_POST = array( '_efc_list_nonce' => wp_create_nonce( 'efc_list_subscribers' ), 'efc_search' => $search, 'efc_page' => $page );
 	ob_start();
 	try {
 		EFC_Subscribers::render();

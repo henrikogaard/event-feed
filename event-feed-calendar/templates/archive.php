@@ -9,25 +9,22 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 $efc_settings = EFC_Plugin::settings();
-$efc_view = isset( $_GET['efview'] ) && in_array( $_GET['efview'], array( 'grid', 'list' ), true )
-	? $_GET['efview']
-	: $efc_settings['archive_view'];
-$efc_ym = isset( $_GET['efm'] ) && is_string( $_GET['efm'] ) && preg_match( '/^20\d{2}-(0[1-9]|1[0-2])$/', $_GET['efm'] )
-	? $_GET['efm']
-	: ( new DateTimeImmutable( 'now', wp_timezone() ) )->format( 'Y-m' );
-$efc_day = isset( $_GET['efday'] ) && EFC_Calendar::day_range_ts( $_GET['efday'] )
-	? $_GET['efday']
-	: '';
-$efc_page = isset( $_GET['efp'] ) ? max( 1, (int) $_GET['efp'] ) : 1;
+$efc_requested_view = EFC_Calendar::query_text( 'efview' );
+$efc_view = in_array( $efc_requested_view, array( 'grid', 'list' ), true ) ? $efc_requested_view : $efc_settings['archive_view'];
+$efc_month = EFC_Calendar::query_text( 'efm' );
+$efc_ym = EFC_Calendar::month_range_ts( $efc_month ) ? $efc_month : wp_date( 'Y-m' );
+$efc_day = EFC_Calendar::query_text( 'efday' );
+$efc_day = EFC_Calendar::day_range_ts( $efc_day ) ? $efc_day : '';
+$efc_page = max( 1, (int) EFC_Calendar::query_text( 'efp' ) );
 $efc_base = EFC_Calendar::archive_url();
 $efc_legacy = get_query_var( 'efc_legacy_view' );
-if ( $efc_legacy && ! isset( $_GET['efview'] ) ) {
+if ( $efc_legacy && '' === $efc_requested_view ) {
 	$efc_view = 'maned' === $efc_legacy ? 'grid' : 'list';
 	if ( 'i-dag' === $efc_legacy ) {
 		$efc_day = wp_date( 'Y-m-d' );
 	}
 }
-$efc_search = sanitize_text_field( wp_unslash( $_GET['efq'] ?? '' ) );
+$efc_search = EFC_Calendar::query_text( 'efq' );
 if ( '' !== $efc_search ) {
 	$efc_base = add_query_arg( 'efq', rawurlencode( $efc_search ), $efc_base );
 }
@@ -49,7 +46,7 @@ if ( is_tax() ) {
 }
 
 $efc_kinds = wp_list_pluck( EFC_Plugin::filters(), 'label' );
-$efc_kind = sanitize_key( $_GET['efkind'] ?? '' );
+$efc_kind = sanitize_key( EFC_Calendar::query_text( 'efkind' ) );
 if ( ! isset( $efc_kinds[ $efc_kind ] ) ) {
 	$efc_kind = '';
 }
@@ -79,7 +76,7 @@ get_header();
 	} else {
 		if ( '' !== $efc_day ) {
 			$efc_mode = 'day';
-		} elseif ( isset( $_GET['efm'] ) ) {
+		} elseif ( '' !== $efc_month ) {
 			$efc_mode = 'month';
 		} else {
 			$efc_mode = 'upcoming';
@@ -112,7 +109,7 @@ get_header();
 				require EFC_PATH . 'templates/schedule.php';
 			}
 			$efc_past = EFC_Calendar::list_data( $efc_filters + array(
-				'mode' => 'past', 'per_page' => 4, 'page' => max( 1, absint( $_GET['efpast'] ?? 1 ) ),
+				'mode' => 'past', 'per_page' => 4, 'page' => max( 1, absint( EFC_Calendar::query_text( 'efpast', 1 ) ) ),
 			) );
 			if ( $efc_past['rows'] ) {
 				$efc_past['progressive'] = true;

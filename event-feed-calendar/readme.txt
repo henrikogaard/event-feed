@@ -1,9 +1,9 @@
 === Event Feed Calendar ===
 Tags: calendar, events, ical, import, facebook
 Requires at least: 6.0
-Tested up to: 6.7
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.2.1
+Stable tag: 1.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -26,7 +26,9 @@ Features:
 * One-time migrator from The Events Calendar (events, venues, organizers, categories)
 * A minimal CSS selector engine and a tolerant date parser are built in - no third-party libraries
 
-Privacy: the plugin makes outbound HTTP requests from your server to the source URLs you configure and linked Facebook event pages. There is no telemetry or license check.
+This standalone distribution includes website and Facebook sources. Update it with the full ZIP. The WordPress.org edition uses the same plugin folder and pauses non-ICS sources.
+
+Your server contacts configured sources and linked public event pages during previews and imports. Visitors may load remote cover images. You can allow specific hosts for local copies. Forecasts are off by default. Enabling them sends meeting coordinates and a site identifier to MET Norway and Kartverket for weather and tide data. Only import events and images you have permission to publish.
 
 == Installation ==
 
@@ -50,6 +52,12 @@ Yes. Keep The Events Calendar active while copying events under Events → Feeds
 By default the imported event becomes a draft (so nothing is lost silently). You can switch that to trash or "leave untouched" in the settings.
 
 == Changelog ==
+
+= 1.3.0 =
+* Adds calendar subscriptions, attendance confirmations, optional email alerts, galleries, search and recurring activity notices.
+* Requires explicit opt-in for weather and tides, including on upgrade.
+* Uses the WordPress safe HTTP API for sources, retires the efc_fetch_allow_private filter and limits downloads to 5 MiB. Incomplete imports preserve events.
+* Keeps website and Facebook sources in this standalone distribution.
 
 = 1.2.1 =
 * Hardening: the HTML parser now sets LIBXML_NONET and restores the previous libxml error mode instead of changing global state.

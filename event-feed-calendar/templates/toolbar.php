@@ -8,7 +8,7 @@ $efc_route = array_diff_key( array_filter( $efc_route, 'is_string' ), array_flip
 <div class="efc-toolbar">
 	<?php if ( $efc_kinds ) : ?>
 		<form class="efc-kinds" method="get" action="<?php echo esc_url( $efc_action ); ?>">
-			<?php foreach ( $efc_route + array( 'efview' => $efc_view, 'efq' => $efc_search, 'efday' => $efc_day, 'efm' => isset( $_GET['efm'] ) ? $efc_ym : '' ) as $efc_name => $efc_value ) :
+			<?php foreach ( $efc_route + array( 'efview' => $efc_view, 'efq' => $efc_search, 'efday' => $efc_day, 'efm' => '' !== $efc_month ? $efc_ym : '' ) as $efc_name => $efc_value ) :
 				if ( '' === $efc_value ) continue; ?>
 				<input type="hidden" name="<?php echo esc_attr( $efc_name ); ?>" value="<?php echo esc_attr( $efc_value ); ?>">
 			<?php endforeach; ?>

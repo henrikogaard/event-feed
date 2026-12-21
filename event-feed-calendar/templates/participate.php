@@ -18,9 +18,12 @@ $efc_url = get_permalink( $efc_id );
 		<input type="hidden" name="event" value="<?php echo (int) $efc_id; ?>">
 		<?php wp_nonce_field( 'efc_signup', '_efc_signup', false ); ?>
 		<label hidden aria-hidden="true" style="display:none"><?php esc_html_e( 'Leave this field empty', 'event-feed-calendar' ); ?><input type="text" name="efc_website" value="" tabindex="-1" autocomplete="off"></label>
-		<p><?php esc_html_e( 'Confirm or withdraw by email. Only site administrators can see your address. This does not subscribe you to alerts.', 'event-feed-calendar' ); ?></p>
+		<p id="efc-rsvp-help"><?php
+			esc_html_e( 'Confirm or withdraw by email. Only site administrators can see your address. This does not subscribe you to alerts.', 'event-feed-calendar' );
+			the_privacy_policy_link( ' ' );
+		?></p>
 		<div class="efc-copy">
-			<input type="email" required name="efc_email" aria-label="<?php esc_attr_e( 'Email address', 'event-feed-calendar' ); ?>" placeholder="<?php esc_attr_e( 'Email address', 'event-feed-calendar' ); ?>" autocomplete="email">
+			<input type="email" required name="efc_email" maxlength="254" aria-describedby="efc-rsvp-help" aria-label="<?php esc_attr_e( 'Email address', 'event-feed-calendar' ); ?>" placeholder="<?php esc_attr_e( 'Email address', 'event-feed-calendar' ); ?>" autocomplete="email">
 			<button type="submit"><?php esc_html_e( 'Send confirmation', 'event-feed-calendar' ); ?></button>
 		</div>
 	</form>
@@ -31,7 +34,7 @@ if ( $efc_conditions ) :
 	<section class="efc-conditions">
 		<h2><?php esc_html_e( 'Forecast near the meeting point', 'event-feed-calendar' ); ?></h2>
 		<?php foreach ( $efc_conditions as $efc_source => $efc_line ) : ?>
-			<p><a href="<?php echo esc_url( $efc_sources[ $efc_source ] ); ?>"><?php echo esc_html( $efc_source ); ?></a> · <?php echo esc_html( $efc_line ); ?></p>
+			<p><a href="<?php echo esc_url( $efc_sources[ $efc_source ] ); ?>"><?php echo esc_html( 'Kartverket' === $efc_source ? 'Kartverket, Norwegian Hydrographic Service' : $efc_source ); ?></a> · <?php echo esc_html( $efc_line ); ?></p>
 		<?php endforeach; ?>
 		<small><?php echo esc_html( wp_timezone_string() ); ?> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></small>
 	</section>

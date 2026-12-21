@@ -87,7 +87,8 @@ final class EFC_ICS_Parser {
 	 *     @type string|null   $calendar_name X-WR-CALNAME value.
 	 *     @type array         $occurrences   See class docblock for payload shape.
 	 *     @type string[]      $warnings      Non-fatal issues found while parsing.
-	 *     @type bool          $truncated     True when occurrence caps were hit.
+	 *     @type bool          $truncated     True when the source or parsed events are incomplete.
+	 *     @type string        $snapshot      Optional source revision for repeated reads.
 	 * }
 	 */
 	public static function parse( $ics, array $opts = array() ) {
@@ -97,7 +98,14 @@ final class EFC_ICS_Parser {
 			'occurrences'   => array(),
 			'warnings'      => array(),
 			'truncated'     => false,
+			'snapshot'      => '',
 		);
+		// Each source must report its own unknown timezones, even on cache hits.
+		self::$tz_cache = array();
+		if ( false !== strpos( (string) $ics, "\0" ) ) {
+			$result['error'] = 'Invalid iCalendar content.';
+			return $result;
+		}
 
 		$utc = new DateTimeZone( 'UTC' );
 		$now = isset( $opts['now'] ) ? $opts['now'] : new DateTimeImmutable( 'now', $utc );
@@ -140,9 +148,18 @@ final class EFC_ICS_Parser {
 		foreach ( $lines as $line ) {
 			$prop = self::parse_line( $line );
 			if ( ! $prop ) {
+				$result['truncated'] = true;
 				continue;
 			}
 			list( $name, $params, $value ) = $prop;
+
+			// Read withdrawal markers from unfolded content lines, including
+			// feeds that repeat a marker within their event components.
+			if ( 'X-EFC-PARTIAL' === $name && 0 === strcasecmp( 'TRUE', trim( $value ) ) ) {
+				$result['truncated'] = true;
+			} elseif ( 'X-EFC-SNAPSHOT' === $name && '' === $result['snapshot'] && preg_match( '/^\d+$/D', trim( $value ) ) ) {
+				$result['snapshot'] = trim( $value );
+			}
 
 			if ( 'BEGIN' === $name ) {
 				$type = strtoupper( $value );
@@ -221,11 +238,11 @@ final class EFC_ICS_Parser {
 			}
 
 			if ( ! $bases ) {
-				// Overrides without a base event: treat each as standalone.
-				$result['warnings'][] = 'Override(s) for UID "' . $uid . '" have no base event; importing them as standalone events.';
+				// An orphaned override still has a recurrence ID and cannot be matched by UID alone.
+				$result['warnings'][] = 'Override(s) for UID "' . $uid . '" have no base event; importing each occurrence separately.';
 				foreach ( $overrides as $ov ) {
 					if ( self::in_window( $ov['recurrence_id_ts'], $win_s_ts, $win_e_ts ) ) {
-						$result['occurrences'][] = self::build_payload( $uid, $ov, $ov['start'], $ov['end'], $ov['recurrence_id_ts'], true, $ov['cancelled'] );
+						$result['occurrences'][] = self::build_payload( $uid, $ov, $ov['start'], $ov['end'], $ov['recurrence_id_ts'], false, $ov['cancelled'] );
 					}
 				}
 				continue;
@@ -705,10 +722,12 @@ final class EFC_ICS_Parser {
 
 		if ( isset( $first['RECURRENCE-ID'] ) ) {
 			$parsed = self::parse_dt( $first['RECURRENCE-ID']['value'], $first['RECURRENCE-ID']['params'], $ev['tz'], $warnings );
-			if ( null !== $parsed ) {
-				$ev['recurrence_id']    = $parsed[0];
-				$ev['recurrence_id_ts'] = $parsed[0]->getTimestamp();
+			if ( null === $parsed ) {
+				// Never turn a broken override into a replacement for the series.
+				return null;
 			}
+			$ev['recurrence_id']    = $parsed[0];
+			$ev['recurrence_id_ts'] = $parsed[0]->getTimestamp();
 			if ( isset( $first['RECURRENCE-ID']['params']['RANGE'] ) ) {
 				$warnings[] = 'RECURRENCE-ID RANGE=THISANDFUTURE is not supported; importing "' . $ev['summary'] . '" as a single override.';
 			}
@@ -1040,7 +1059,7 @@ final class EFC_ICS_Parser {
 	 * @param DateTimeImmutable $start      This occurrence's start.
 	 * @param DateTimeImmutable $end        This occurrence's end.
 	 * @param int               $key_ts     Stable key timestamp (rid ts for overrides).
-	 * @param bool              $standalone True when an override lost its base event.
+	 * @param bool              $standalone True for a non-recurring event that can move by UID.
 	 * @param bool              $cancelled
 	 * @return array
 	 */

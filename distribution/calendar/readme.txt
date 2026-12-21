@@ -1,0 +1,131 @@
+=== Event Feed Calendar ===
+Contributors: henrikogaard
+Tags: events, calendar, ics, rsvp, subscriptions
+Requires at least: 6.0
+Tested up to: 7.2
+Requires PHP: 7.4
+Stable tag: 1.3.0
+License: GPL-2.0-or-later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
+
+Publish events in a searchable list and month calendar. Sync iCalendar (ICS) feeds, collect RSVPs and let visitors subscribe to updates.
+
+== Description ==
+
+Bring several calendars together on one WordPress site. Create events by hand, upload an ICS file or schedule imports from calendar feeds. Event Feed Calendar works without another calendar plugin or an external account.
+
+* Show upcoming and past events, search by keyword or date, and filter by activity. Each event, category, venue and organizer has its own page.
+* Import timed, all-day and multi-day events across time zones. Recurring dates become separate events, including rescheduled occurrences.
+* Mark meeting points on a map and publish a photo gallery after an event ends.
+* Let visitors download one event or follow the whole calendar in their calendar app.
+* Offer email alerts for new events or a weekly digest. Subscribers can also request updates, cancellations and 24-hour reminders.
+* Collect attendance confirmations separately from alert subscriptions.
+
+Add `[event_calendar]` to a Shortcode block for a month grid or `[event_list limit="5" days="60"]` for up to five events in the next 60 days. Both accept category and venue slugs, for example `[event_calendar cat="concerts"]`.
+
+== Installation ==
+
+1. Install and activate Event Feed Calendar. You can publish events immediately under **Events > Add Event**.
+2. To import a calendar, open **Events > Feeds & Import** as an administrator. Paste a direct ICS URL under **Test a source** to preview up to 12 occurrences.
+3. Add one URL per line under **Sources**. To assign a category, use a line like `Concerts :: https://example.org/concerts.ics`.
+4. Review **Post status** and **Event leaves the feed**. New events are published by default. Choose **Save settings** to start the schedule, then **Run now** to import immediately.
+5. Visit the events archive (usually `/events/`). Check the results before enabling email alerts or sharing the calendar link.
+
+For a one-time import, select a local file under **Import an .ics file** and choose **Import file**.
+
+== Frequently Asked Questions ==
+
+= Which calendar links work? =
+
+Use a direct ICS link that your server can download without an interactive login. The plugin converts `webcal://` links to HTTPS. For Google Calendar, see [Google's iCal address instructions](https://support.google.com/calendar/answer/37648). Keep private links out of screenshots and support requests.
+
+= Can I switch from an installation that imports web pages? =
+
+Back up your site and check **Sources** first. The WordPress.org package imports ICS only. Switching in place keeps events and settings, but Facebook and website sources stop updating. Replace them with ICS feeds where available. Deleting the plugin through WordPress removes its settings.
+
+= When do events update? =
+
+By default, WordPress checks feeds hourly for events from 30 days ago through the next 12 months. WP-Cron depends on site traffic, so quiet sites can run late. Remote feeds are limited to 5 MiB.
+
+Imports run one way. Source changes can overwrite local edits to imported fields. Events are matched by source, identifier and occurrence. Changing a feed URL or importing the same calendar by file and URL can create duplicates.
+
+= What happens if an event disappears? =
+
+Explicit cancellations take effect immediately. Otherwise, a future event must be missing from two consecutive complete, nonempty feed imports within the import window. File uploads never remove missing events. Events that have started stay in the archive if missing.
+
+The default action moves the event to draft. You can choose to trash it or leave it untouched.
+
+= How do calendar subscriptions work? =
+
+**Follow events** offers a public ICS feed of past and upcoming events. Private import URLs stay in WordPress. Keep the archive address stable once you share it. Each calendar app decides when to refresh. **Add to calendar** downloads a one-time copy of one event.
+
+= How do visitors confirm or cancel? =
+
+Enable email alerts under **Feeds & Import** to offer signups and RSVPs. You can disable RSVPs separately. Visitors follow an email link and press a button within 24 hours to confirm. RSVPs close at the event start. Each alert includes an unsubscribe link. Attendees can withdraw using their original RSVP email. These actions require JavaScript.
+
+= Can I migrate from The Events Calendar? =
+
+Back up your site, choose an unused archive slug and keep The Events Calendar active. Select **Copy events now** under **Feeds & Import**. Verify the copy before deactivating the old plugin. Originals stay intact. For series created in its recurrence editor, only the first occurrence is copied. Use an ICS feed for those series.
+
+== Screenshots ==
+
+1. Upcoming events, search and calendar subscriptions in list view.
+2. Month view with calendar navigation.
+
+== External services ==
+
+= Calendar feeds and images =
+
+On preview, manual import or scheduled import, WordPress sends the feed provider the requested URL (including any access token), server IP address and HTTP headers. Requests may follow redirects. Remove the URL and save settings to stop scheduled requests.
+
+If a feed supplies a remote cover and the event has no featured image or local copy, the visitor's browser loads it from the image host. That host receives the visitor's IP address, image URL and browser headers, which may include the referring page. Set a featured image to override the cover.
+
+To copy covers into the Media Library during import, list authorized HTTPS domains under **Local cover imports**, including any redirect destinations. Those hosts receive the image URL, server IP address and request headers. Leave the field empty to disable copying. Review your chosen providers' terms and privacy policies before importing.
+
+= Weather and tides =
+
+Forecasts are off by default. If enabled in **Feeds & Import**, viewing an event starting in the next nine days can trigger server requests to MET Norway for weather and, in the Norwegian region, to Kartverket for tides. Both receive the meeting point rounded to four decimal places, server IP address, plugin version and site URL. Kartverket also receives the date range. Results are cached for one hour.
+
+* MET Norway provides weather data under its [API terms](https://docs.api.met.no/doc/TermsOfService.html). See its [privacy policy](https://www.met.no/en/About-us/privacy).
+* The Norwegian Mapping Authority, Hydrographic Service (Kartverket) provides [tide data](https://www.kartverket.no/en/api-and-data/tides-and-water-level-data) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See its [privacy policy](https://www.kartverket.no/en/about-kartverket/data-protection-policy).
+
+= Maps, subscriptions and sharing =
+
+When visitors open the map, their browser requests tiles for the visible area from OpenStreetMap. A location link sends coordinates to OpenStreetMap or a place name, address or coordinates to Google Maps. External websites receive the visitor's IP address and browser headers, which may include the referring page.
+
+* OpenStreetMap provides the map tiles. See its [terms](https://osmfoundation.org/wiki/Terms_of_Use), [tile usage policy](https://operations.osmfoundation.org/policies/tiles/) and [privacy policy](https://osmfoundation.org/wiki/Privacy_Policy).
+* Google provides [Maps](https://www.google.com/help/terms_maps/) and Calendar. See [Google's terms](https://policies.google.com/terms) and [privacy policy](https://policies.google.com/privacy).
+
+Choosing a subscription link passes the public calendar URL to Google Calendar, Outlook or the visitor's calendar app. Outlook also receives the site name. The chosen service can periodically fetch public events until the visitor unsubscribes in the app.
+
+* See [Microsoft's terms](https://www.microsoft.com/en-us/servicesagreement/) and [privacy statement](https://privacy.microsoft.com/en-us/privacystatement) for Outlook.
+* The Apple Calendar link opens the device's calendar app. If using iCloud, see [Apple's terms](https://www.apple.com/legal/internet-services/icloud/) and [privacy policy](https://www.apple.com/legal/privacy/).
+
+Choosing WhatsApp or Messenger passes the event link to the selected app. On desktop, visitors paste the copied link in Messenger. Facebook links open the original event when selected.
+
+* See [WhatsApp's terms](https://www.whatsapp.com/legal/terms-of-service) and [privacy policy](https://www.whatsapp.com/legal/privacy-policy).
+* See [Meta's terms](https://www.facebook.com/terms.php) and [privacy policy](https://www.facebook.com/privacy/policy/) for Facebook and Messenger.
+
+== Privacy and data retention ==
+
+Import only material you have permission to publish. Check organizer contacts, addresses, coordinates and images. Venues and organizers can be public even when events are drafts. WordPress stores feed URLs, settings, import history and a rolling log of up to 60 entries.
+
+Email alerts are off by default. WordPress uses your site's mail service to send confirmations, invitations, test messages and alerts. The service receives recipient addresses and message contents. Review its policies and update your site's privacy notice before enabling email.
+
+Administrators can manage and export subscribers under **Events > Subscribers**. WordPress keeps confirmed addresses, preferences and confirmation times until unsubscribe or administrator removal, even if alerts are turned off. To limit requests, the plugin keeps hashed IP addresses for 15 minutes and hashed email addresses for up to 24 hours.
+
+Administrators can see attendees in the event editor. Withdrawing an RSVP removes the record. Hourly cleanup removes remaining RSVPs after event deletion or 30 days after the event ends.
+
+Deactivation stops scheduled tasks and keeps data. Deleting the plugin removes settings, import logs, subscriptions, attendance records and notification history. Events, their metadata, categories, venues, organizers and copied images remain on the site.
+
+== Changelog ==
+
+= 1.3.0 =
+* Introduces the ICS-only WordPress.org package with list and month views, calendar subscriptions, optional email alerts and RSVPs.
+* Adds activity filters, meeting points, maps, galleries and optional weather and tide information.
+* Keeps missing future events until two complete imports confirm their absence.
+
+== Upgrade Notice ==
+
+= 1.3.0 =
+Back up your site before switching. This package imports ICS only. Existing settings and events remain in place, but Facebook and website sources stop updating. Clear cached calendar pages after upgrading.

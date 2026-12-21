@@ -18,6 +18,7 @@ final class EFC_Upcoming_Widget extends WP_Widget {
 	}
 
 	public function widget( $args, $instance ) {
+		EFC_Calendar::enqueue_styles();
 		$title = ! empty( $instance['title'] ) ? $instance['title'] : __( 'Upcoming Events', 'event-feed-calendar' );
 		$number = ! empty( $instance['number'] ) ? max( 1, (int) $instance['number'] ) : 5;
 		$cat = ! empty( $instance['cat'] ) ? $instance['cat'] : '';
@@ -38,8 +39,8 @@ final class EFC_Upcoming_Widget extends WP_Widget {
 			}
 		}
 
-		echo $args['before_widget'];
-		echo $args['before_title'] . esc_html( apply_filters( 'widget_title', $title, $instance, $this->id_base ) ) . $args['after_title'];
+		echo wp_kses_post( $args['before_widget'] );
+		echo wp_kses_post( $args['before_title'] ) . esc_html( apply_filters( 'widget_title', $title, $instance, $this->id_base ) ) . wp_kses_post( $args['after_title'] );
 
 		if ( empty( $filtered ) ) {
 			echo '<p class="efc-empty">' . esc_html__( 'No upcoming events.', 'event-feed-calendar' ) . '</p>';
@@ -60,7 +61,7 @@ final class EFC_Upcoming_Widget extends WP_Widget {
 				echo '<p class="efc-widget-more"><a href="' . esc_url( $archive ) . '">' . esc_html__( 'View calendar &rarr;', 'event-feed-calendar' ) . '</a></p>';
 			}
 		}
-		echo $args['after_widget'];
+		echo wp_kses_post( $args['after_widget'] );
 	}
 
 	public function form( $instance ) {

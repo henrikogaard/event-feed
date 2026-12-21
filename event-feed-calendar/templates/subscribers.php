@@ -3,17 +3,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 ?>
-<style>
-	#efc-subscribers .efc-search-email { width: 16em; max-width: 100%; }
-	#efc-subscribers td { overflow-wrap: anywhere; }
-	@media screen and (max-width: 680px) {
-		#efc-subscribers .efc-search-email { flex: 1 1 12em; min-width: 0; }
-		#efc-subscribers thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
-		#efc-subscribers tr, #efc-subscribers td { display: block; }
-		#efc-subscribers td[data-label] { display: grid; grid-template-columns: minmax(0, 32%) minmax(0, 1fr); gap: 8px; }
-		#efc-subscribers td[data-label]::before { content: attr(data-label); font-weight: 600; }
-	}
-</style>
 <div class="wrap" id="efc-subscribers">
 	<h1><?php esc_html_e( 'Subscribers', 'event-feed-calendar' ); ?></h1>
 	<?php if ( isset( $messages[ $result ] ) ) : ?>
@@ -23,7 +12,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	<?php endif; ?>
 	<p>
 		<strong><?php echo esc_html( $enabled ? __( 'Alerts enabled', 'event-feed-calendar' ) : __( 'Alerts disabled', 'event-feed-calendar' ) ); ?></strong>
-		&middot; <?php printf( esc_html__( 'Last notification accepted by WordPress: %s', 'event-feed-calendar' ), esc_html( self::date( $last ) ) ); ?>
+		&middot; <?php
+		/* translators: %s: Date and time of the last accepted email. */
+		printf( esc_html__( 'Last notification accepted by WordPress: %s', 'event-feed-calendar' ), esc_html( self::date( $last ) ) ); ?>
 		&middot; <a href="<?php echo esc_url( EFC_Admin::page_url() ); ?>"><?php esc_html_e( 'Settings', 'event-feed-calendar' ); ?></a>
 	</p>
 	<nav class="nav-tab-wrapper">
@@ -35,8 +26,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 		<p><?php esc_html_e( 'Counts cover event alerts since tracking began. WordPress acceptance does not guarantee inbox delivery. Test messages and invitations are excluded.', 'event-feed-calendar' ); ?></p>
 		<?php $columns = array( __( 'Event', 'event-feed-calendar' ), __( 'Last attempt', 'event-feed-calendar' ), __( 'Recipients', 'event-feed-calendar' ), __( 'Accepted', 'event-feed-calendar' ), __( 'Failed', 'event-feed-calendar' ) ); ?>
 	<?php else : ?>
-		<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:16px 0">
-			<form method="post" action="<?php echo esc_url( self::url( $view ) ); ?>" role="search" style="display:flex;gap:6px;flex-wrap:wrap">
+		<div class="efc-list-tools">
+			<form method="post" action="<?php echo esc_url( self::url( $view ) ); ?>" role="search">
+				<?php wp_nonce_field( 'efc_list_subscribers', '_efc_list_nonce', false ); ?>
 				<input class="efc-search-email" name="efc_search" type="search" value="<?php echo esc_attr( $search ); ?>" placeholder="<?php esc_attr_e( 'Search by email', 'event-feed-calendar' ); ?>" aria-label="<?php esc_attr_e( 'Search by email', 'event-feed-calendar' ); ?>">
 				<button class="button"><?php esc_html_e( 'Search', 'event-feed-calendar' ); ?></button>
 				<?php if ( '' !== $search ) : ?>
@@ -51,8 +43,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 			<?php endif; ?>
 		</div>
 		<?php if ( $enabled ) : ?>
-			<details style="margin:0 0 18px">
-				<summary style="cursor:pointer;color:#135e96;font-weight:600"><?php esc_html_e( 'Invite a subscriber', 'event-feed-calendar' ); ?></summary>
+			<details class="efc-invite">
+				<summary><?php esc_html_e( 'Invite a subscriber', 'event-feed-calendar' ); ?></summary>
 				<p><?php esc_html_e( 'The recipient must confirm within 24 hours to receive event alerts.', 'event-feed-calendar' ); ?></p>
 				<form method="post" action="<?php echo esc_url( $action ); ?>">
 					<?php self::action_fields( 'invite' ); ?>
@@ -63,7 +55,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 		<?php endif; ?>
 		<?php $columns = array( __( 'Email address', 'event-feed-calendar' ), 'confirmed' === $view ? __( 'Confirmed on', 'event-feed-calendar' ) : __( 'Expires', 'event-feed-calendar' ), __( 'Actions', 'event-feed-calendar' ) ); ?>
 	<?php endif; ?>
-	<div style="overflow-x:auto">
+	<div class="efc-table-wrap">
 		<table class="widefat striped">
 			<thead><tr>
 				<?php foreach ( $columns as $column ) : ?>
@@ -88,13 +80,15 @@ if ( ! defined( 'ABSPATH' ) ) {
 						<td data-label="<?php echo esc_attr( $columns[ 1 ] ); ?>"><?php echo esc_html( self::date( 'confirmed' === $view ? $row['confirmed'] : $row['expires'] ) ); ?></td>
 						<td data-label="<?php echo esc_attr( $columns[ 2 ] ); ?>">
 							<details>
-								<summary style="cursor:pointer;color:#b32d2e"><?php echo esc_html( 'remove' === $op ? __( 'Remove subscriber', 'event-feed-calendar' ) : __( 'Cancel request', 'event-feed-calendar' ) ); ?></summary>
+								<summary><?php echo esc_html( 'remove' === $op ? __( 'Remove subscriber', 'event-feed-calendar' ) : __( 'Cancel request', 'event-feed-calendar' ) ); ?></summary>
 								<form method="post" action="<?php echo esc_url( $action ); ?>">
 									<input type="hidden" name="action" value="efc_manage_subscribers">
 									<input type="hidden" name="operation" value="<?php echo esc_attr( $op ); ?>">
 									<input type="hidden" name="subscriber" value="<?php echo esc_attr( $id ); ?>">
 									<input type="hidden" name="_efc_nonce" value="<?php echo esc_attr( wp_create_nonce( self::action_key( $op, $id, $row ) ) ); ?>">
-									<p><?php printf( esc_html__( 'Remove %s from this list?', 'event-feed-calendar' ), esc_html( $row['email'] ) ); ?></p>
+									<p><?php
+									/* translators: %s: Email address to remove. */
+									printf( esc_html__( 'Remove %s from this list?', 'event-feed-calendar' ), esc_html( $row['email'] ) ); ?></p>
 									<button class="button"><?php esc_html_e( 'Confirm removal', 'event-feed-calendar' ); ?></button>
 								</form>
 							</details>
@@ -106,11 +100,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 		</table>
 	</div>
 	<?php if ( $pages > 1 ) : ?>
-		<form method="post" action="<?php echo esc_url( self::url( $view ) ); ?>" style="margin-top:12px">
+		<form class="efc-list-pages" method="post" action="<?php echo esc_url( self::url( $view ) ); ?>">
+			<input type="hidden" name="_efc_list_nonce" value="<?php echo esc_attr( wp_create_nonce( 'efc_list_subscribers' ) ); ?>">
 			<input type="hidden" name="efc_search" value="<?php echo esc_attr( $search ); ?>">
-			<button class="button" name="efc_page" value="<?php echo $page - 1; ?>" <?php disabled( $page <= 1 ); ?>><?php esc_html_e( 'Previous', 'event-feed-calendar' ); ?></button>
-			<?php printf( esc_html__( 'Page %1$d of %2$d', 'event-feed-calendar' ), $page, $pages ); ?>
-			<button class="button" name="efc_page" value="<?php echo $page + 1; ?>" <?php disabled( $page >= $pages ); ?>><?php esc_html_e( 'Next', 'event-feed-calendar' ); ?></button>
+			<button class="button" name="efc_page" value="<?php echo esc_attr( $page - 1 ); ?>" <?php disabled( $page <= 1 ); ?>><?php esc_html_e( 'Previous', 'event-feed-calendar' ); ?></button>
+			<?php
+			/* translators: 1: Current page, 2: Total number of pages. */
+			echo esc_html( sprintf( __( 'Page %1$d of %2$d', 'event-feed-calendar' ), $page, $pages ) ); ?>
+			<button class="button" name="efc_page" value="<?php echo esc_attr( $page + 1 ); ?>" <?php disabled( $page >= $pages ); ?>><?php esc_html_e( 'Next', 'event-feed-calendar' ); ?></button>
 		</form>
 	<?php endif; ?>
 </div>
