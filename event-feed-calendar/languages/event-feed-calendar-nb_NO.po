@@ -369,8 +369,17 @@ msgstr "Bekreft innen 24 timer og før aktiviteten starter. Se bort fra meldinge
 msgid "Confirmed attendees"
 msgstr "Bekreftede deltakere"
 
-msgid "End the event title with FULLBOOKET to offer a waiting list. See both lists in the event editor. Nobody moves to the attendee list automatically."
-msgstr "Skriv FULLBOOKET sist i tittelen for å åpne en venteliste. Du ser begge listene når du redigerer aktiviteten. Ingen flyttes automatisk til deltakerlisten."
+msgid "Enable a waiting list in the editor for an event created here. Imported and migrated events cannot use waiting lists. Facebook events use the organizer’s own registration."
+msgstr "Du kan åpne venteliste når du redigerer en aktivitet som er opprettet her. Importerte og overførte aktiviteter kan ikke ha venteliste. Ved Facebook-arrangementer tar arrangøren selv imot påmeldinger."
+
+msgid "Replace regular RSVPs with a waiting list for this event."
+msgstr "Bruk venteliste i stedet for vanlig påmelding til denne aktiviteten."
+
+msgid "FULLBOOKET at the end of the title closes regular RSVPs. Only this checkbox opens a waiting list. Nobody is promoted automatically."
+msgstr "FULLBOOKET sist i tittelen stenger vanlig påmelding. Kryss av her for å åpne ventelisten. Ingen flyttes automatisk til deltakerlisten."
+
+msgid "Contact the event organizer about registration."
+msgstr "Kontakt arrangøren for påmelding."
 
 msgid "Forecasts"
 msgstr "Vær og tidevann"

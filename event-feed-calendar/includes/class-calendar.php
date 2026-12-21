@@ -588,11 +588,7 @@ final class Event_Feed_Calendar {
 			);
 		}
 
-		$details['facebook'] = '';
-		$source = $details['url'] . ' ' . get_post_field( 'post_content', $post_id, 'raw' );
-		if ( preg_match( '~https?://(?:www\.|m\.)?facebook\.com/events/(?:[^/\s]+/)?(\d+)(?=[/?#\s"\'<]|$)~i', $source, $match ) ) {
-			$details['facebook'] = 'https://www.facebook.com/events/' . $match[1] . '/';
-		}
+		$details['facebook'] = Event_Feed_Calendar_Hub::facebook_url( $post_id );
 		return $details;
 	}
 
@@ -735,7 +731,7 @@ final class Event_Feed_Calendar {
 			<?php if ( $details['cats'] ) : ?>
 				<div class="efc-detail efc-cats"><strong><?php esc_html_e( 'Categories', 'event-feed-calendar' ); ?>:</strong> <?php echo wp_kses_post( $details['cats'] ); ?></div>
 			<?php endif; ?>
-			<?php if ( $details['url'] && ! ( $details['facebook'] && false !== strpos( $details['url'], 'facebook.com/events/' ) ) ) : ?>
+			<?php if ( $details['url'] && ! ( $details['facebook'] && Event_Feed_Calendar_Hub::facebook_host( $details['url'] ) ) ) : ?>
 				<div class="efc-detail efc-url"><strong><?php esc_html_e( 'Website', 'event-feed-calendar' ); ?>:</strong> <a href="<?php echo esc_url( $details['url'] ); ?>" rel="nofollow"><?php echo esc_html( $details['url'] ); ?></a></div>
 			<?php endif; ?>
 			<?php self::event_links( $details ); ?>

@@ -3,7 +3,7 @@ Tags: calendar, events, ical, import, facebook
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.1
+Stable tag: 1.3.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -53,11 +53,17 @@ By default the imported event becomes a draft (so nothing is lost silently). You
 
 = How can I offer a waiting list? =
 
-With email alerts and RSVPs enabled, put FULLBOOKET at the end of the event title. New visitors can confirm a place on the waiting list by email. Existing attendees keep their places and withdrawal links. Removing the marker reopens regular RSVPs and never promotes anyone automatically. A new confirmed RSVP replaces that person's waiting list entry.
+With email alerts and RSVPs enabled, edit an event created in this WordPress calendar. Check **Waiting list** and save the event. This replaces regular RSVPs, even without a title change. The checkbox is off by default. Ending a title with FULLBOOKET closes regular RSVPs. It never opens a waiting list by itself.
+
+Facebook events direct visitors to the organizer for registration. Other imported and migrated events can still accept ordinary RSVPs unless full. No imported or migrated event can use a waiting list. Existing confirmations and withdrawal links remain valid. Nobody is promoted automatically. A new confirmed RSVP replaces that person's waiting list entry.
 
 Only administrators see the two lists in the event editor. The waiting list follows confirmation order. People can leave either list using their original email. Scheduled cleanup removes both lists after event deletion or 30 days after the event ends.
 
 == Changelog ==
+
+= 1.3.2 =
+* Limits waiting lists to events created in WordPress with the Waiting list option checked.
+* Disables local registration for Facebook events. Existing attendees and waiting list members can still withdraw.
 
 = 1.3.1 =
 * Adds waiting lists for events marked FULLBOOKET. Existing attendees keep their places and withdrawal links.

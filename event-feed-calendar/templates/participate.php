@@ -34,6 +34,8 @@ $event_feed_calendar_mode = Event_Feed_Calendar_Hub::registration_mode( $event_f
 			<button type="submit"><?php esc_html_e( 'Send confirmation', 'event-feed-calendar' ); ?></button>
 		</div>
 	</form>
+<?php elseif ( Event_Feed_Calendar_Hub::open( $event_feed_calendar_id ) && Event_Feed_Calendar_Hub::is_facebook_event( $event_feed_calendar_id ) ) : ?>
+	<p class="efc-external-registration"><?php esc_html_e( 'Contact the event organizer about registration.', 'event-feed-calendar' ); ?></p>
 <?php endif;
 $event_feed_calendar_conditions = Event_Feed_Calendar_Hub::conditions( $event_feed_calendar_id );
 if ( $event_feed_calendar_conditions ) :

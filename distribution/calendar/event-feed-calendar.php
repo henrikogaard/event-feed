@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Event Feed Calendar
  * Description: Publish events in a searchable list and month calendar. Sync iCalendar feeds, collect RSVPs and let visitors subscribe to updates.
- * Version: 1.3.1
+ * Version: 1.3.2
  * Author: Henrik Øgård
  * Requires at least: 6.0
  * Requires PHP: 7.4
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'EVENT_FEED_CALENDAR_VERSION', '1.3.1' );
+define( 'EVENT_FEED_CALENDAR_VERSION', '1.3.2' );
 define( 'EVENT_FEED_CALENDAR_PLUGIN_FILE', __FILE__ );
 define( 'EVENT_FEED_CALENDAR_PATH', plugin_dir_path( __FILE__ ) );
 
