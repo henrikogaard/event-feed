@@ -19,7 +19,7 @@
  * RANGE=THISANDFUTURE, custom VTIMEZONE rules for TZIDs unknown to PHP.
  */
 
-final class EFI_ICS_Parser {
+final class Event_Feed_ICS_Parser {
 
 	const WEEKDAYS = array(
 		'SU' => 0,
@@ -221,11 +221,11 @@ final class EFI_ICS_Parser {
 			}
 
 			if ( ! $bases ) {
-				// Overrides without a base event: treat each as standalone.
+				// An orphaned override still has a recurrence ID and cannot be matched by UID alone.
 				$result['warnings'][] = 'Override(s) for UID "' . $uid . '" have no base event; importing them as standalone events.';
 				foreach ( $overrides as $ov ) {
 					if ( self::in_window( $ov['recurrence_id_ts'], $win_s_ts, $win_e_ts ) ) {
-						$result['occurrences'][] = self::build_payload( $uid, $ov, $ov['start'], $ov['end'], $ov['recurrence_id_ts'], true, $ov['cancelled'] );
+						$result['occurrences'][] = self::build_payload( $uid, $ov, $ov['start'], $ov['end'], $ov['recurrence_id_ts'], false, $ov['cancelled'] );
 					}
 				}
 				continue;
@@ -1025,7 +1025,7 @@ final class EFI_ICS_Parser {
 	 * @param DateTimeImmutable $start      This occurrence's start.
 	 * @param DateTimeImmutable $end        This occurrence's end.
 	 * @param int               $key_ts     Stable key timestamp (rid ts for overrides).
-	 * @param bool              $standalone True when an override lost its base event.
+	 * @param bool              $standalone True for a non-recurring event that can move by UID.
 	 * @param bool              $cancelled
 	 * @return array
 	 */
