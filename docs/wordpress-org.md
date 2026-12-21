@@ -16,12 +16,15 @@ The [Importer listing](../event-feed-importer/readme.txt) targets
 are required. The plugin declares this [dependency](https://make.wordpress.org/core/2024/03/05/introducing-plugin-dependencies-in-wordpress-6-5/)
 in its PHP header and checks for the events post type at runtime.
 
-Before the first submission, [register the maintainer's WordPress.org account](https://login.wordpress.org/register),
-enable two-factor authentication and add the exact public username to the
-listing's `Contributors` field. Rebuild and recheck `event-feed-importer.zip`
-after that edit. Confirm the proposed slug in the
-[submission form](https://wordpress.org/plugins/developers/add/) before
-approval makes it permanent.
+On 21 December 2026, [henrikogaard](https://profiles.wordpress.org/henrikogaard/)
+submitted version 1.0.2. WordPress.org assigned the initial slug
+`event-feed-importer` and the automated scan passed. The submission is
+awaiting manual review. Use the [existing submission](https://wordpress.org/plugins/developers/add/)
+for any corrections. The slug becomes permanent on approval.
+
+The submitted [ZIP](../event-feed-importer.zip) was built from commit
+`4f3756b` and has SHA-256
+`5ee55fa799cbce4ae9c78b8f60398f6715ccba6bd6250302c5c42ba655427fb0`.
 
 To rebuild the Importer ZIP from the repository root, run the following
 command with Python 3.8 or later. It uses an explicit list of runtime files,

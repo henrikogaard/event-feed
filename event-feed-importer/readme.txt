@@ -1,4 +1,5 @@
 === Event Feed Importer ===
+Contributors: henrikogaard
 Tags: events, calendar, ics, icalendar, import
 Requires at least: 6.9
 Tested up to: 7.2
