@@ -7,7 +7,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-final class EFC_Post_Types {
+final class Event_Feed_Calendar_Post_Types {
 
 	const PTYPE = 'ef_event';
 
@@ -16,7 +16,7 @@ final class EFC_Post_Types {
 	}
 
 	public static function register() {
-		$settings = EFC_Plugin::settings();
+		$settings = Event_Feed_Calendar_Plugin::settings();
 		$slug = ! empty( $settings['events_slug'] ) ? $settings['events_slug'] : 'events';
 
 		register_post_type( self::PTYPE, array(

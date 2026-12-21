@@ -10,7 +10,7 @@ $efc_url = get_permalink( $efc_id );
 	<button type="button" hidden data-copy data-done="<?php esc_attr_e( 'Copied', 'event-feed-calendar' ); ?>"><?php esc_html_e( 'Copy link', 'event-feed-calendar' ); ?></button>
 	<span role="status"></span>
 </div>
-<?php if ( EFC_Hub::can_join( $efc_id ) ) : ?>
+<?php if ( Event_Feed_Calendar_Hub::can_join( $efc_id ) ) : ?>
 	<form id="efc-rsvp" class="efc-alert-form" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" method="post">
 		<h2><?php esc_html_e( 'RSVP', 'event-feed-calendar' ); ?></h2>
 		<input type="hidden" name="action" value="efc_alerts">
@@ -28,7 +28,7 @@ $efc_url = get_permalink( $efc_id );
 		</div>
 	</form>
 <?php endif;
-$efc_conditions = EFC_Hub::conditions( $efc_id );
+$efc_conditions = Event_Feed_Calendar_Hub::conditions( $efc_id );
 if ( $efc_conditions ) :
 	$efc_sources = array( 'MET Norway' => 'https://www.met.no/', 'Kartverket' => 'https://www.kartverket.no/til-sjos/se-havniva' ); ?>
 	<section class="efc-conditions">

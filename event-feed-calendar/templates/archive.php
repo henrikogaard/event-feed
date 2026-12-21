@@ -8,15 +8,15 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-$efc_settings = EFC_Plugin::settings();
-$efc_requested_view = EFC_Calendar::query_text( 'efview' );
+$efc_settings = Event_Feed_Calendar_Plugin::settings();
+$efc_requested_view = Event_Feed_Calendar::query_text( 'efview' );
 $efc_view = in_array( $efc_requested_view, array( 'grid', 'list' ), true ) ? $efc_requested_view : $efc_settings['archive_view'];
-$efc_month = EFC_Calendar::query_text( 'efm' );
-$efc_ym = EFC_Calendar::month_range_ts( $efc_month ) ? $efc_month : wp_date( 'Y-m' );
-$efc_day = EFC_Calendar::query_text( 'efday' );
-$efc_day = EFC_Calendar::day_range_ts( $efc_day ) ? $efc_day : '';
-$efc_page = max( 1, (int) EFC_Calendar::query_text( 'efp' ) );
-$efc_base = EFC_Calendar::archive_url();
+$efc_month = Event_Feed_Calendar::query_text( 'efm' );
+$efc_ym = Event_Feed_Calendar::month_range_ts( $efc_month ) ? $efc_month : wp_date( 'Y-m' );
+$efc_day = Event_Feed_Calendar::query_text( 'efday' );
+$efc_day = Event_Feed_Calendar::day_range_ts( $efc_day ) ? $efc_day : '';
+$efc_page = max( 1, (int) Event_Feed_Calendar::query_text( 'efp' ) );
+$efc_base = Event_Feed_Calendar::archive_url();
 $efc_legacy = get_query_var( 'efc_legacy_view' );
 if ( $efc_legacy && '' === $efc_requested_view ) {
 	$efc_view = 'maned' === $efc_legacy ? 'grid' : 'list';
@@ -24,7 +24,7 @@ if ( $efc_legacy && '' === $efc_requested_view ) {
 		$efc_day = wp_date( 'Y-m-d' );
 	}
 }
-$efc_search = EFC_Calendar::query_text( 'efq' );
+$efc_search = Event_Feed_Calendar::query_text( 'efq' );
 if ( '' !== $efc_search ) {
 	$efc_base = add_query_arg( 'efq', rawurlencode( $efc_search ), $efc_base );
 }
@@ -45,8 +45,8 @@ if ( is_tax() ) {
 	}
 }
 
-$efc_kinds = wp_list_pluck( EFC_Plugin::filters(), 'label' );
-$efc_kind = sanitize_key( EFC_Calendar::query_text( 'efkind' ) );
+$efc_kinds = wp_list_pluck( Event_Feed_Calendar_Plugin::filters(), 'label' );
+$efc_kind = sanitize_key( Event_Feed_Calendar::query_text( 'efkind' ) );
 if ( ! isset( $efc_kinds[ $efc_kind ] ) ) {
 	$efc_kind = '';
 }
@@ -57,21 +57,21 @@ $efc_filters = array(
 	'cat' => $efc_cat, 'venue' => $efc_venue, 'organizer' => $efc_organizer,
 	'kind' => $efc_kind, 'search' => $efc_search, 'base_url' => $efc_base,
 );
-wp_enqueue_script( 'efc-subscribe', plugins_url( 'assets/subscribe.js', EFC_PLUGIN_FILE ), array(), filemtime( EFC_PATH . 'assets/subscribe.js' ), true );
+wp_enqueue_script( 'efc-subscribe', plugins_url( 'assets/subscribe.js', EVENT_FEED_CALENDAR_PLUGIN_FILE ), array(), filemtime( EVENT_FEED_CALENDAR_PATH . 'assets/subscribe.js' ), true );
 get_header();
 ?>
 <main class="efc-wrap" id="site-content">
 	<div class="efc-heading">
 		<h1><?php echo is_tax() ? esc_html( single_term_title( '', false ) ) : esc_html__( 'Events', 'event-feed-calendar' ); ?></h1>
-		<?php require EFC_PATH . 'templates/subscribe.php'; ?>
+		<?php require EVENT_FEED_CALENDAR_PATH . 'templates/subscribe.php'; ?>
 	</div>
-	<?php require EFC_PATH . 'templates/alerts.php'; ?>
+	<?php require EVENT_FEED_CALENDAR_PATH . 'templates/alerts.php'; ?>
 	<?php
 	if ( 'grid' === $efc_view ) {
-		require EFC_PATH . 'templates/toolbar.php';
-		$efc_data = EFC_Calendar::month_data( $efc_ym, $efc_filters );
+		require EVENT_FEED_CALENDAR_PATH . 'templates/toolbar.php';
+		$efc_data = Event_Feed_Calendar::month_data( $efc_ym, $efc_filters );
 		if ( $efc_data ) {
-			EFC_Calendar::grid_markup( $efc_data );
+			Event_Feed_Calendar::grid_markup( $efc_data );
 		}
 	} else {
 		if ( '' !== $efc_day ) {
@@ -81,15 +81,15 @@ get_header();
 		} else {
 			$efc_mode = 'upcoming';
 		}
-		$efc_data = EFC_Calendar::list_data( $efc_filters + array(
+		$efc_data = Event_Feed_Calendar::list_data( $efc_filters + array(
 			'mode' => $efc_mode, 'ym' => $efc_ym, 'ymd' => $efc_day, 'page' => $efc_page, 'days' => 366 * 3,
 		) );
 		$efc_upcoming = 'upcoming' === $efc_mode;
 		$efc_notice = $efc_upcoming && $efc_settings['notice_title'] && ! is_tax() && ! $efc_search && ( ! $efc_kind || $efc_settings['notice_filter'] === $efc_kind );
 		if ( $efc_notice && ! $efc_data['rows'] ) {
-			require EFC_PATH . 'templates/schedule.php';
+			require EVENT_FEED_CALENDAR_PATH . 'templates/schedule.php';
 		}
-		require EFC_PATH . 'templates/toolbar.php';
+		require EVENT_FEED_CALENDAR_PATH . 'templates/toolbar.php';
 		if ( $efc_upcoming && ! $efc_data['rows'] ) {
 			?>
 			<div class="efc-quiet">
@@ -101,20 +101,20 @@ get_header();
 			<?php
 		} else {
 			$efc_data['featured'] = $efc_upcoming && 1 === $efc_page;
-			EFC_Calendar::list_markup( $efc_data );
+			Event_Feed_Calendar::list_markup( $efc_data );
 		}
 		if ( $efc_upcoming ) {
-			EFC_Hub::map( $efc_data['rows'] );
+			Event_Feed_Calendar_Hub::map( $efc_data['rows'] );
 			if ( $efc_notice && $efc_data['rows'] ) {
-				require EFC_PATH . 'templates/schedule.php';
+				require EVENT_FEED_CALENDAR_PATH . 'templates/schedule.php';
 			}
-			$efc_past = EFC_Calendar::list_data( $efc_filters + array(
-				'mode' => 'past', 'per_page' => 4, 'page' => max( 1, absint( EFC_Calendar::query_text( 'efpast', 1 ) ) ),
+			$efc_past = Event_Feed_Calendar::list_data( $efc_filters + array(
+				'mode' => 'past', 'per_page' => 4, 'page' => max( 1, absint( Event_Feed_Calendar::query_text( 'efpast', 1 ) ) ),
 			) );
 			if ( $efc_past['rows'] ) {
 				$efc_past['progressive'] = true;
 				echo '<div id="efc-past">';
-				EFC_Calendar::list_markup( $efc_past );
+				Event_Feed_Calendar::list_markup( $efc_past );
 				echo '</div>';
 			}
 		}

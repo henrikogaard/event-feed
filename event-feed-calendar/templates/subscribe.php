@@ -2,7 +2,7 @@
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
-$efc_feed = EFC_Calendar::subscription_url();
+$efc_feed = Event_Feed_Calendar::subscription_url();
 $efc_webcal = preg_replace( '#^https?://#i', 'webcal://', $efc_feed );
 $efc_google = 'https://calendar.google.com/calendar/render?cid=' . rawurlencode( $efc_webcal );
 $efc_outlook = 'https://outlook.live.com/calendar/0/addcalendar?url=' . rawurlencode( $efc_feed ) . '&name=' . rawurlencode( get_bloginfo( 'name' ) );

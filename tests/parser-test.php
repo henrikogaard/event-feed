@@ -3,7 +3,7 @@
  * CLI test harness for the ICS parser (no WordPress needed).
  * Runs the same suite against both shipped copies of the parser:
  *   - Event_Feed_ICS_Parser (event-feed-importer plugin)
- *   - EFC_ICS_Parser (event-feed-calendar plugin)
+ *   - Event_Feed_Calendar_ICS_Parser (event-feed-calendar plugin)
  *
  * Run: php tests/parser-test.php
  */
@@ -63,7 +63,7 @@ function utc_fmt( DateTimeImmutable $dt ) {
 /**
  * Run the full parser suite against one class name.
  *
- * @param string $class Parser class (Event_Feed_ICS_Parser or EFC_ICS_Parser).
+ * @param string $class Parser class (Event_Feed_ICS_Parser or Event_Feed_Calendar_ICS_Parser).
  * @return int Number of failures in this suite.
  */
 function run_parser_suite( $class ) {
@@ -293,7 +293,7 @@ function run_parser_suite( $class ) {
 }
 
 $fail_efi = run_parser_suite( 'Event_Feed_ICS_Parser' );
-$fail_efc = run_parser_suite( 'EFC_ICS_Parser' );
+$fail_efc = run_parser_suite( 'Event_Feed_Calendar_ICS_Parser' );
 
 echo "\n";
 if ( $fail_efi > 0 || $fail_efc > 0 ) {

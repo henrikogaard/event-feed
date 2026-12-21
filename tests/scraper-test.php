@@ -1,10 +1,10 @@
 <?php
 /**
  * CLI tests for the scraping layers (no WordPress needed):
- *   - EFC_DOM     CSS selector engine
- *   - EFC_Dates   tolerant date parsing
- *   - EFC_Scraper JSON-LD auto mode + custom selector mode
- *   - EFC_Facebook embedded event JSON extraction + id discovery
+ *   - Event_Feed_Calendar_DOM     CSS selector engine
+ *   - Event_Feed_Calendar_Dates   tolerant date parsing
+ *   - Event_Feed_Calendar_Scraper JSON-LD auto mode + custom selector mode
+ *   - Event_Feed_Calendar_Facebook embedded event JSON extraction + id discovery
  *
  * Run: php tests/scraper-test.php
  */
@@ -54,45 +54,45 @@ $jsonld_html = file_get_contents( __DIR__ . '/fixtures/jsonld-site.html' );
 $fb_event_html = file_get_contents( __DIR__ . '/fixtures/facebook-event.html' );
 $fb_listing_html = file_get_contents( __DIR__ . '/fixtures/facebook-listing.html' );
 
-echo "== EFC_DOM: selector engine ==\n";
-check( '.event selects 3 items', 3 === count( EFC_DOM::query( $custom_html, '.event' ) ) );
-check( '.event.is-hidden selects 1', 1 === count( EFC_DOM::query( $custom_html, '.event.is-hidden' ) ) );
-check( '#main .event h3 a (descendants; third h3 has no link)', 2 === count( EFC_DOM::query( $custom_html, '#main .event h3 a' ) ) );
-check( '.events-list > .event (child combinator)', 3 === count( EFC_DOM::query( $custom_html, '.events-list > .event' ) ) );
-check( '.event[data-type=concert]', 1 === count( EFC_DOM::query( $custom_html, '.event[data-type=concert]' ) ) );
-check( '[datetime^=2026] (attr prefix)', 1 === count( EFC_DOM::query( $custom_html, '[datetime^=2026]' ) ) );
-check( 'a[href$=market] (attr suffix)', 1 === count( EFC_DOM::query( $custom_html, 'a[href$=market]' ) ) );
-$locs = EFC_DOM::query( $custom_html, '.loc' );
-check( 'text extraction + entity decoding', ! empty( $locs ) && 'Stortorget, Lund' === EFC_DOM::text( $locs[0] ) );
-check( 'jsonld fixture .event count', 2 === count( EFC_DOM::query( $jsonld_html, '.event' ) ) );
-$within = EFC_DOM::query( EFC_DOM::query( $custom_html, '.events-list' )[0], '.event' );
+echo "== Event_Feed_Calendar_DOM: selector engine ==\n";
+check( '.event selects 3 items', 3 === count( Event_Feed_Calendar_DOM::query( $custom_html, '.event' ) ) );
+check( '.event.is-hidden selects 1', 1 === count( Event_Feed_Calendar_DOM::query( $custom_html, '.event.is-hidden' ) ) );
+check( '#main .event h3 a (descendants; third h3 has no link)', 2 === count( Event_Feed_Calendar_DOM::query( $custom_html, '#main .event h3 a' ) ) );
+check( '.events-list > .event (child combinator)', 3 === count( Event_Feed_Calendar_DOM::query( $custom_html, '.events-list > .event' ) ) );
+check( '.event[data-type=concert]', 1 === count( Event_Feed_Calendar_DOM::query( $custom_html, '.event[data-type=concert]' ) ) );
+check( '[datetime^=2026] (attr prefix)', 1 === count( Event_Feed_Calendar_DOM::query( $custom_html, '[datetime^=2026]' ) ) );
+check( 'a[href$=market] (attr suffix)', 1 === count( Event_Feed_Calendar_DOM::query( $custom_html, 'a[href$=market]' ) ) );
+$locs = Event_Feed_Calendar_DOM::query( $custom_html, '.loc' );
+check( 'text extraction + entity decoding', ! empty( $locs ) && 'Stortorget, Lund' === Event_Feed_Calendar_DOM::text( $locs[0] ) );
+check( 'jsonld fixture .event count', 2 === count( Event_Feed_Calendar_DOM::query( $jsonld_html, '.event' ) ) );
+$within = Event_Feed_Calendar_DOM::query( Event_Feed_Calendar_DOM::query( $custom_html, '.events-list' )[0], '.event' );
 check( 'context-node query is relative', 3 === count( $within ) );
 
-echo "== EFC_Dates: tolerant parsing ==\n";
-$d = EFC_Dates::parse( '2026-12-12T17:30:00+01:00', $utc );
+echo "== Event_Feed_Calendar_Dates: tolerant parsing ==\n";
+$d = Event_Feed_Calendar_Dates::parse( '2026-12-12T17:30:00+01:00', $utc );
 check( 'ISO with offset -> UTC 16:30', null !== $d && '2026-12-12 16:30:00' === utc_fmt( $d ) );
-$d = EFC_Dates::parse( '2026-12-12 17:30', $sthlm );
+$d = Event_Feed_Calendar_Dates::parse( '2026-12-12 17:30', $sthlm );
 check( 'Y-m-d H:i', null !== $d && '2026-12-12 17:30:00' === local_fmt( $d, 'Europe/Stockholm' ) );
-$d = EFC_Dates::parse( '12/12/2026 5:30 PM', $sthlm );
+$d = Event_Feed_Calendar_Dates::parse( '12/12/2026 5:30 PM', $sthlm );
 check( 'US m/d/Y g:i A', null !== $d && '2026-12-12 17:30:00' === local_fmt( $d, 'Europe/Stockholm' ) );
-$d = EFC_Dates::parse( '12.12.2026 17:30', $sthlm );
+$d = Event_Feed_Calendar_Dates::parse( '12.12.2026 17:30', $sthlm );
 check( 'd.m.Y H:i', null !== $d && '2026-12-12 17:30:00' === local_fmt( $d, 'Europe/Stockholm' ) );
-$d = EFC_Dates::parse( '14.12.2026', $sthlm );
+$d = Event_Feed_Calendar_Dates::parse( '14.12.2026', $sthlm );
 check( 'd.m.Y date-only', null !== $d && '2026-12-14 00:00:00' === local_fmt( $d, 'Europe/Stockholm' ) );
-$d = EFC_Dates::parse( 'Sat, 12 Dec 2026 19:00', $sthlm );
+$d = Event_Feed_Calendar_Dates::parse( 'Sat, 12 Dec 2026 19:00', $sthlm );
 check( 'D, j M Y H:i', null !== $d && '2026-12-12 19:00:00' === local_fmt( $d, 'Europe/Stockholm' ) );
-$d = EFC_Dates::parse( '1765552800', $sthlm );
+$d = Event_Feed_Calendar_Dates::parse( '1765552800', $sthlm );
 check( 'unix timestamp', null !== $d && 1765552800 === $d->getTimestamp() );
-$d = EFC_Dates::parse( 'Dec 12, 7:00 PM', $sthlm, $now );
+$d = Event_Feed_Calendar_Dates::parse( 'Dec 12, 7:00 PM', $sthlm, $now );
 check( 'year-less "Dec 12, 7:00 PM" -> 2026-12-12', null !== $d && '2026-12-12 19:00:00' === local_fmt( $d, 'Europe/Stockholm' ) );
-$d = EFC_Dates::parse( 'Jan 5, 7:00 PM', $sthlm, $now );
+$d = Event_Feed_Calendar_Dates::parse( 'Jan 5, 7:00 PM', $sthlm, $now );
 check( 'year-less "Jan 5" rolls to next year', null !== $d && '2027-01-05 19:00:00' === local_fmt( $d, 'Europe/Stockholm' ) );
-check( 'garbage returns null', null === EFC_Dates::parse( 'gibberish not a date', $sthlm, $now ) );
-check( 'trailing junk rejected', null === EFC_Dates::parse( '2026-12-12 17:30 extra junk', $sthlm, $now ) );
+check( 'garbage returns null', null === Event_Feed_Calendar_Dates::parse( 'gibberish not a date', $sthlm, $now ) );
+check( 'trailing junk rejected', null === Event_Feed_Calendar_Dates::parse( '2026-12-12 17:30 extra junk', $sthlm, $now ) );
 
-echo "== EFC_Scraper: JSON-LD auto mode ==\n";
+echo "== Event_Feed_Calendar_Scraper: JSON-LD auto mode ==\n";
 $warnings = array();
-$occs = EFC_Scraper::parse( $jsonld_html, 'https://example.com/whats-on', array(), array( 'default_tz' => $sthlm, 'now' => $now ), $warnings );
+$occs = Event_Feed_Calendar_Scraper::parse( $jsonld_html, 'https://example.com/whats-on', array(), array( 'default_tz' => $sthlm, 'now' => $now ), $warnings );
 check( '3 events found (Organization and EventVenue excluded)', 3 === count( $occs ) );
 $symphony = find_by_summary( $occs, 'Symphony Night' );
 check( 'Symphony Night present', null !== $symphony );
@@ -121,7 +121,7 @@ if ( $fair ) {
 $series_expected = 'site-' . md5( 'https://example.com/whats-on' );
 check( 'series derived from source url', $symphony && $series_expected === $symphony['series'] );
 
-echo "== EFC_Scraper: custom selectors ==\n";
+echo "== Event_Feed_Calendar_Scraper: custom selectors ==\n";
 $warnings = array();
 $config = array(
 	'item'        => '.event',
@@ -133,7 +133,7 @@ $config = array(
 	'link'        => 'h3 a@href',
 	'tz'          => 'Europe/Stockholm',
 );
-$occs = EFC_Scraper::parse( $custom_html, 'https://example.com/events/', $config, array( 'default_tz' => $sthlm, 'now' => $now ), $warnings );
+$occs = Event_Feed_Calendar_Scraper::parse( $custom_html, 'https://example.com/events/', $config, array( 'default_tz' => $sthlm, 'now' => $now ), $warnings );
 check( '2 valid events from custom page', 2 === count( $occs ) );
 check( 'broken entry produced a warning', ! empty( $warnings ) );
 $market = find_by_summary( $occs, 'Winter Market' );
@@ -153,11 +153,11 @@ if ( $board ) {
 	check( 'board relative filename resolved', 'https://example.com/events/board-day.html' === $board['url'] );
 }
 
-echo "== EFC_Facebook: listing discovery ==\n";
-$ids = EFC_Facebook::extract_event_ids( $fb_listing_html );
+echo "== Event_Feed_Calendar_Facebook: listing discovery ==\n";
+$ids = Event_Feed_Calendar_Facebook::extract_event_ids( $fb_listing_html );
 check( 'event ids discovered and deduped', array( '660001', '660002' ) === $ids );
 $warnings = array();
-$occs = EFC_Facebook::parse( $fb_listing_html, array( 'default_tz' => $sthlm, 'now' => $now ), $warnings );
+$occs = Event_Feed_Calendar_Facebook::parse( $fb_listing_html, array( 'default_tz' => $sthlm, 'now' => $now ), $warnings );
 $embedded = find_by_summary( $occs, 'Embedded Happening' );
 check( 'embedded event extracted from listing', null !== $embedded );
 if ( $embedded ) {
@@ -167,9 +167,9 @@ if ( $embedded ) {
 	check( 'embedded event url built', 'https://www.facebook.com/events/660003/' === $embedded['url'] );
 }
 
-echo "== EFC_Facebook: event page extraction ==\n";
+echo "== Event_Feed_Calendar_Facebook: event page extraction ==\n";
 $warnings = array();
-$occs = EFC_Facebook::parse( $fb_event_html, array( 'default_tz' => $sthlm, 'now' => $now ), $warnings );
+$occs = Event_Feed_Calendar_Facebook::parse( $fb_event_html, array( 'default_tz' => $sthlm, 'now' => $now ), $warnings );
 check( '2 events extracted (one from JS-wrapped chunk)', 2 === count( $occs ) );
 $concert = find_by_summary( $occs, 'Page Concert' );
 check( 'Page Concert present', null !== $concert );
@@ -189,10 +189,10 @@ if ( $gig ) {
 	check( 'gig place', 'Debaser' === $gig['location'] );
 }
 
-echo "== EFC_Facebook: login wall behavior ==\n";
+echo "== Event_Feed_Calendar_Facebook: login wall behavior ==\n";
 $wall = '<html><meta property="og:title" content="Some Page"><body>You must log in to continue.</body></html>';
 $warnings = array();
-$occs = EFC_Facebook::parse( $wall, array( 'default_tz' => $sthlm, 'now' => $now ), $warnings );
+$occs = Event_Feed_Calendar_Facebook::parse( $wall, array( 'default_tz' => $sthlm, 'now' => $now ), $warnings );
 check( 'login wall yields no occurrences', 0 === count( $occs ) );
 check( 'login wall yields a warning', ! empty( $warnings ) && false !== strpos( $warnings[0], 'login wall' ) );
 

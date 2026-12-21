@@ -7,20 +7,20 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-require_once EFC_PATH . 'includes/class-ics-parser.php';
-require_once EFC_PATH . 'includes/class-grid.php';
-require_once EFC_PATH . 'includes/class-post-types.php';
-require_once EFC_PATH . 'includes/class-importer.php';
-require_once EFC_PATH . 'includes/class-calendar.php';
-require_once EFC_PATH . 'includes/class-shortcodes.php';
-require_once EFC_PATH . 'includes/class-widget.php';
-require_once EFC_PATH . 'includes/class-admin.php';
-require_once EFC_PATH . 'includes/class-alerts.php';
-require_once EFC_PATH . 'includes/class-bulletins.php';
-require_once EFC_PATH . 'includes/class-hub.php';
-require_once EFC_PATH . 'includes/class-subscribers.php';
+require_once EVENT_FEED_CALENDAR_PATH . 'includes/class-ics-parser.php';
+require_once EVENT_FEED_CALENDAR_PATH . 'includes/class-grid.php';
+require_once EVENT_FEED_CALENDAR_PATH . 'includes/class-post-types.php';
+require_once EVENT_FEED_CALENDAR_PATH . 'includes/class-importer.php';
+require_once EVENT_FEED_CALENDAR_PATH . 'includes/class-calendar.php';
+require_once EVENT_FEED_CALENDAR_PATH . 'includes/class-shortcodes.php';
+require_once EVENT_FEED_CALENDAR_PATH . 'includes/class-widget.php';
+require_once EVENT_FEED_CALENDAR_PATH . 'includes/class-admin.php';
+require_once EVENT_FEED_CALENDAR_PATH . 'includes/class-alerts.php';
+require_once EVENT_FEED_CALENDAR_PATH . 'includes/class-bulletins.php';
+require_once EVENT_FEED_CALENDAR_PATH . 'includes/class-hub.php';
+require_once EVENT_FEED_CALENDAR_PATH . 'includes/class-subscribers.php';
 
-final class EFC_Plugin {
+final class Event_Feed_Calendar_Plugin {
 
 	const OPT_SETTINGS = 'efc_settings';
 	const CRON         = 'efc_cron_import';
@@ -29,15 +29,15 @@ final class EFC_Plugin {
 
 	public static function init() {
 		add_action( 'init', array( __CLASS__, 'load_translations' ), 1 );
-		EFC_Post_Types::init();
-		EFC_Calendar::init();
-		EFC_Shortcodes::init();
-		EFC_Alerts::init();
-		EFC_Bulletins::init();
-		EFC_Subscribers::init();
+		Event_Feed_Calendar_Post_Types::init();
+		Event_Feed_Calendar::init();
+		Event_Feed_Calendar_Shortcodes::init();
+		Event_Feed_Calendar_Alerts::init();
+		Event_Feed_Calendar_Bulletins::init();
+		Event_Feed_Calendar_Subscribers::init();
 
 		if ( is_admin() ) {
-			EFC_Admin::init();
+			Event_Feed_Calendar_Admin::init();
 		}
 
 		add_action( 'widgets_init', array( __CLASS__, 'register_widget' ) );
@@ -51,12 +51,12 @@ final class EFC_Plugin {
 		// WordPress loads directory language packs. Fall back to the bundled translation on standalone sites.
 		$locale = determine_locale();
 		if ( 'nb_NO' === $locale && ! file_exists( WP_LANG_DIR . '/plugins/event-feed-calendar-nb_NO.mo' ) ) {
-			load_textdomain( 'event-feed-calendar', EFC_PATH . 'languages/event-feed-calendar-nb_NO.mo' );
+			load_textdomain( 'event-feed-calendar', EVENT_FEED_CALENDAR_PATH . 'languages/event-feed-calendar-nb_NO.mo' );
 		}
 	}
 
 	public static function register_widget() {
-		register_widget( 'EFC_Upcoming_Widget' );
+		register_widget( 'Event_Feed_Calendar_Upcoming_Widget' );
 	}
 
 	/**
@@ -161,7 +161,7 @@ final class EFC_Plugin {
 
 	// Only the full edition loads this class, even if an update left old files on disk.
 	public static function supports_scraping() {
-		return class_exists( 'EFC_Web_Sources', false );
+		return class_exists( 'Event_Feed_Calendar_Web_Sources', false );
 	}
 
 	/**
@@ -200,17 +200,17 @@ final class EFC_Plugin {
 
 	public static function activate() {
 		add_option( self::OPT_SETTINGS, self::defaults(), '', 'no' );
-		add_option( EFC_Importer::OPT_STATE, array(), '', 'no' );
-		add_option( EFC_Importer::OPT_LOG, array(), '', 'no' );
+		add_option( Event_Feed_Calendar_Importer::OPT_STATE, array(), '', 'no' );
+		add_option( Event_Feed_Calendar_Importer::OPT_LOG, array(), '', 'no' );
 		add_option( 'efc_tec_migrated', array(), '', 'no' );
 
-		EFC_Post_Types::register_all();
+		Event_Feed_Calendar_Post_Types::register_all();
 		flush_rewrite_rules();
 		self::reschedule();
 	}
 
 	public static function deactivate() {
-		wp_unschedule_hook( EFC_Alerts::HOOK );
+		wp_unschedule_hook( Event_Feed_Calendar_Alerts::HOOK );
 		foreach ( array( 'efc_hourly', 'efc_monday', 'efc_send_batch', 'efc_check_change' ) as $hook ) {
 			wp_unschedule_hook( $hook );
 		}
@@ -221,10 +221,10 @@ final class EFC_Plugin {
 
 	public static function uninstall() {
 		self::deactivate();
-		EFC_Alerts::uninstall();
+		Event_Feed_Calendar_Alerts::uninstall();
 		delete_option( self::OPT_SETTINGS );
-		delete_option( EFC_Importer::OPT_STATE );
-		delete_option( EFC_Importer::OPT_LOG );
+		delete_option( Event_Feed_Calendar_Importer::OPT_STATE );
+		delete_option( Event_Feed_Calendar_Importer::OPT_LOG );
 		delete_option( 'efc_tec_migrated' );
 		delete_transient( self::LOCK );
 		delete_transient( 'efc_notice' );
@@ -271,9 +271,9 @@ final class EFC_Plugin {
 		}
 		set_transient( self::LOCK, 1, 15 * MINUTE_IN_SECONDS );
 		try {
-			EFC_Importer::run_feeds();
+			Event_Feed_Calendar_Importer::run_feeds();
 		} catch ( Exception $e ) {
-			EFC_Importer::log( __( 'The scheduled import failed.', 'event-feed-calendar' ), 'error' );
+			Event_Feed_Calendar_Importer::log( __( 'The scheduled import failed.', 'event-feed-calendar' ), 'error' );
 		} finally {
 			delete_transient( self::LOCK );
 		}
@@ -281,8 +281,8 @@ final class EFC_Plugin {
 	}
 }
 
-register_activation_hook( EFC_PLUGIN_FILE, array( 'EFC_Plugin', 'activate' ) );
-register_deactivation_hook( EFC_PLUGIN_FILE, array( 'EFC_Plugin', 'deactivate' ) );
-register_uninstall_hook( EFC_PLUGIN_FILE, array( 'EFC_Plugin', 'uninstall' ) );
-
-EFC_Plugin::init();
+if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
+	register_activation_hook( EVENT_FEED_CALENDAR_PLUGIN_FILE, array( 'Event_Feed_Calendar_Plugin', 'activate' ) );
+	register_deactivation_hook( EVENT_FEED_CALENDAR_PLUGIN_FILE, array( 'Event_Feed_Calendar_Plugin', 'deactivate' ) );
+	Event_Feed_Calendar_Plugin::init();
+}

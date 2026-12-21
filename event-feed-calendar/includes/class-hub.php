@@ -2,7 +2,7 @@
 /** Event participation and place information. */
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-final class EFC_Hub {
+final class Event_Feed_Calendar_Hub {
 	public static function open( $id ) {
 		$post = $id > 0 ? get_post( $id ) : null;
 		return $post && 'ef_event' === $post->post_type && 'publish' === $post->post_status && '' === $post->post_password
@@ -10,7 +10,7 @@ final class EFC_Hub {
 	}
 
 	public static function can_join( $id ) {
-		$s = EFC_Plugin::settings();
+		$s = Event_Feed_Calendar_Plugin::settings();
 		return $s['email_alerts'] && ! $s['disable_rsvp'] && self::open( $id );
 	}
 
@@ -54,7 +54,7 @@ final class EFC_Hub {
 		}
 		$booking = 'efc_booking_' . $key;
 		$row = get_transient( $booking );
-		if ( ! $row || ! self::can_join( (int) $m[1] ) || $row['generation'] !== EFC_Plugin::settings()['email_alerts']
+		if ( ! $row || ! self::can_join( (int) $m[1] ) || $row['generation'] !== Event_Feed_Calendar_Plugin::settings()['email_alerts']
 			|| ! hash_equals( $row['proof'], $proof ) || ! self::forget_booking( $key ) ) return 'invalid';
 		return add_option( $guest, array( 'email' => $row['email'], 'leave' => $row['leave'] ), '', false ) ? 'attending' : 'invalid';
 	}
@@ -126,14 +126,14 @@ final class EFC_Hub {
 
 	private static function fetch( $url ) {
 		$response = wp_safe_remote_get( $url, array(
-			'timeout' => 3, 'limit_response_size' => 524288, 'user-agent' => 'EventFeedCalendar/' . EFC_VERSION . ' (' . home_url() . ')',
+			'timeout' => 3, 'limit_response_size' => 524288, 'user-agent' => 'EventFeedCalendar/' . EVENT_FEED_CALENDAR_VERSION . ' (' . home_url() . ')',
 		) );
 		return 200 === wp_remote_retrieve_response_code( $response ) ? wp_remote_retrieve_body( $response ) : '';
 	}
 
 	public static function conditions( $id ) {
 		// Legacy installations had weather on by default. Require explicit consent on upgrade too.
-		if ( empty( EFC_Plugin::settings()['enable_conditions'] ) ) return array();
+		if ( empty( Event_Feed_Calendar_Plugin::settings()['enable_conditions'] ) ) return array();
 		$point = self::point( $id );
 		$start = (int) get_post_meta( $id, '_ef_start_ts', true );
 		if ( ! $point || ! self::open( $id ) || $start > time() + 9 * DAY_IN_SECONDS ) return array();

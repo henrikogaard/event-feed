@@ -15,7 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 		&middot; <?php
 		/* translators: %s: Date and time of the last accepted email. */
 		printf( esc_html__( 'Last notification accepted by WordPress: %s', 'event-feed-calendar' ), esc_html( self::date( $last ) ) ); ?>
-		&middot; <a href="<?php echo esc_url( EFC_Admin::page_url() ); ?>"><?php esc_html_e( 'Settings', 'event-feed-calendar' ); ?></a>
+		&middot; <a href="<?php echo esc_url( Event_Feed_Calendar_Admin::page_url() ); ?>"><?php esc_html_e( 'Settings', 'event-feed-calendar' ); ?></a>
 	</p>
 	<nav class="nav-tab-wrapper">
 		<?php foreach ( $tabs as $key => $label ) : ?>

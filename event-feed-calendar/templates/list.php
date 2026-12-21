@@ -40,11 +40,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 							</span>
 						</summary>
 						<div class="efc-more-info">
-							<?php if ( ! EFC_Plugin::settings()['hide_categories'] ) echo wp_kses_post( $row['cats'] ); ?>
+							<?php if ( ! Event_Feed_Calendar_Plugin::settings()['hide_categories'] ) echo wp_kses_post( $row['cats'] ); ?>
 							<?php if ( $row['excerpt'] ) : ?><div class="efc-row-excerpt"><?php echo esc_html( wp_trim_words( $row['excerpt'], 30 ) ); ?></div><?php endif; ?>
 							<div class="efc-links">
 								<a href="<?php echo esc_url( $row['url'] ); ?>"><?php esc_html_e( 'Event details', 'event-feed-calendar' ); ?></a>
-								<?php if ( EFC_Hub::can_join( $row['id'] ) ) : ?><a href="<?php echo esc_url( $row['url'] . '#efc-rsvp' ); ?>"><?php esc_html_e( 'RSVP', 'event-feed-calendar' ); ?></a><?php endif; ?>
+								<?php if ( Event_Feed_Calendar_Hub::can_join( $row['id'] ) ) : ?><a href="<?php echo esc_url( $row['url'] . '#efc-rsvp' ); ?>"><?php esc_html_e( 'RSVP', 'event-feed-calendar' ); ?></a><?php endif; ?>
 							</div>
 							<?php self::event_links( $row['links'] ); ?>
 						</div>

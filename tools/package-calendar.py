@@ -41,6 +41,7 @@ COMMON = (
     "templates/subscribe.php",
     "templates/subscribers.php",
     "templates/toolbar.php",
+    "uninstall.php",
 )
 FULL_ONLY = (
     "includes/class-dates.php",

@@ -19,7 +19,7 @@
  * RANGE=THISANDFUTURE, custom VTIMEZONE rules for TZIDs unknown to PHP.
  */
 
-final class EFC_ICS_Parser {
+final class Event_Feed_Calendar_ICS_Parser {
 
 	const WEEKDAYS = array(
 		'SU' => 0,

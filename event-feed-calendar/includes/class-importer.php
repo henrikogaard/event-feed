@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-final class EFC_Importer {
+final class Event_Feed_Calendar_Importer {
 
 	const OPT_STATE = 'efc_state';
 	const OPT_LOG   = 'efc_log';
@@ -34,7 +34,7 @@ final class EFC_Importer {
 	}
 
 	private static function supports_source( array $feed ) {
-		return 'ics' === $feed['type'] || ( EFC_Plugin::supports_scraping() && EFC_Web_Sources::supports( $feed['type'] ) );
+		return 'ics' === $feed['type'] || ( Event_Feed_Calendar_Plugin::supports_scraping() && Event_Feed_Calendar_Web_Sources::supports( $feed['type'] ) );
 	}
 
 	/**
@@ -45,8 +45,8 @@ final class EFC_Importer {
 	 */
 	public static function run_feeds( $manual = false ) {
 		$reports  = array();
-		$settings = EFC_Plugin::settings();
-		foreach ( EFC_Plugin::get_feeds() as $feed ) {
+		$settings = Event_Feed_Calendar_Plugin::settings();
+		foreach ( Event_Feed_Calendar_Plugin::get_feeds() as $feed ) {
 			if ( ! self::supports_source( $feed ) ) {
 				continue;
 			}
@@ -108,7 +108,7 @@ final class EFC_Importer {
 			$result['error'] = __( 'This source type is unavailable in this build.', 'event-feed-calendar' );
 			return $result;
 		}
-		$settings = EFC_Plugin::settings();
+		$settings = Event_Feed_Calendar_Plugin::settings();
 		$utc = new DateTimeZone( 'UTC' );
 		$opts = array(
 			'default_tz'   => wp_timezone(),
@@ -124,14 +124,14 @@ final class EFC_Importer {
 		}
 		$body = (string) wp_remote_retrieve_body( $resp );
 		if ( 'ics' !== $feed['type'] ) {
-			$result = EFC_Web_Sources::parse( $feed, $body, $opts, $preview );
+			$result = Event_Feed_Calendar_Web_Sources::parse( $feed, $body, $opts, $preview );
 			if ( $result['truncated'] ) {
 				$warnings[] = __( 'Some events on this page could not be read.', 'event-feed-calendar' );
 			}
 			return $result;
 		}
 
-		$parsed = EFC_ICS_Parser::parse( $body, array(
+		$parsed = Event_Feed_Calendar_ICS_Parser::parse( $body, array(
 			'default_tz'   => $opts['default_tz'],
 			'window_start' => $opts['window_start'],
 			'window_end'   => $opts['window_end'],
@@ -147,7 +147,7 @@ final class EFC_Importer {
 		$result['occurrences'] = $parsed['occurrences'];
 		$result['truncated'] = self::incomplete( $parsed );
 		if ( $manual && $settings['image_hosts'] && ! $preview && ! $result['truncated'] ) {
-			$history = EFC_ICS_Parser::parse( $body, array(
+			$history = Event_Feed_Calendar_ICS_Parser::parse( $body, array(
 				'default_tz' => wp_timezone(),
 				'window_start' => $opts['now']->modify( '-1 year' ),
 				'window_end' => $opts['window_start']->modify( '-1 second' ),
@@ -175,7 +175,7 @@ final class EFC_Importer {
 	public static function import_content( $ics, $feed_id, $category, array $settings, $sweep = true ) {
 		$utc = new DateTimeZone( 'UTC' );
 		$now = new DateTimeImmutable( 'now', $utc );
-		$parsed = EFC_ICS_Parser::parse( $ics, array(
+		$parsed = Event_Feed_Calendar_ICS_Parser::parse( $ics, array(
 			'default_tz'   => wp_timezone(),
 			'window_start' => $now->modify( '-' . max( 0, (int) $settings['backfill_days'] ) . ' days' ),
 			'window_end'   => $now->modify( '+' . max( 1, (int) $settings['horizon_months'] ) . ' months' ),
@@ -232,7 +232,7 @@ final class EFC_Importer {
 			'error'    => '',
 		);
 
-		if ( ! post_type_exists( EFC_Post_Types::PTYPE ) ) {
+		if ( ! post_type_exists( Event_Feed_Calendar_Post_Types::PTYPE ) ) {
 			$summary['ok']    = 0;
 			$summary['error'] = __( 'Event post type missing.', 'event-feed-calendar' );
 			self::log( $summary['error'], 'error' );
@@ -401,7 +401,7 @@ final class EFC_Importer {
 		if ( isset( $registry[ $occ['key'] ] ) ) {
 			$post_id = (int) $registry[ $occ['key'] ];
 			$post    = get_post( $post_id );
-			if ( $post && EFC_Post_Types::PTYPE === $post->post_type ) {
+			if ( $post && Event_Feed_Calendar_Post_Types::PTYPE === $post->post_type ) {
 				$existing = $post_id;
 			} else {
 				unset( $registry[ $occ['key'] ] );
@@ -447,7 +447,7 @@ final class EFC_Importer {
 	private static function write_post( $post_id, array $occ, $feed_id, $category, array $settings, $hash ) {
 		$title = sanitize_text_field( $occ['summary'] );
 		$args = array(
-			'post_type'    => EFC_Post_Types::PTYPE,
+			'post_type'    => Event_Feed_Calendar_Post_Types::PTYPE,
 			'post_status'  => $settings['post_status'],
 			'post_title'   => '' !== $title ? $title : __( '(untitled)', 'event-feed-calendar' ),
 			'post_content' => self::prepare_content( $occ ),
@@ -612,7 +612,7 @@ final class EFC_Importer {
 				continue;
 			}
 			$ids = get_posts( array(
-				'post_type' => EFC_Post_Types::PTYPE, 'post_status' => 'publish', 'has_password' => false,
+				'post_type' => Event_Feed_Calendar_Post_Types::PTYPE, 'post_status' => 'publish', 'has_password' => false,
 				'fields' => 'ids', 'numberposts' => 2,
 				'meta_query' => array(
 					array( 'key' => '_ef_url', 'value' => array_unique( array( untrailingslashit( $occ['url'] ), trailingslashit( $occ['url'] ) ) ), 'compare' => 'IN' ),
@@ -719,7 +719,7 @@ final class EFC_Importer {
 	 */
 	private static function find_by_key( $full_key ) {
 		$posts = get_posts( array(
-			'post_type'              => EFC_Post_Types::PTYPE,
+			'post_type'              => Event_Feed_Calendar_Post_Types::PTYPE,
 			'post_status'            => 'any',
 			'numberposts'            => 1,
 			'fields'                 => 'ids',
@@ -743,11 +743,11 @@ final class EFC_Importer {
 	private static function find_series_single( $series, $feed_id ) {
 		if ( array_key_exists( $series, self::$series_cache ) ) {
 			$candidate = self::$series_cache[ $series ];
-			return $candidate && EFC_Post_Types::PTYPE === get_post_type( $candidate ) && get_post_meta( $candidate, '_ef_feed', true ) === $feed_id
+			return $candidate && Event_Feed_Calendar_Post_Types::PTYPE === get_post_type( $candidate ) && get_post_meta( $candidate, '_ef_feed', true ) === $feed_id
 				? $candidate : 0;
 		}
 		$posts = get_posts( array(
-			'post_type'              => EFC_Post_Types::PTYPE,
+			'post_type'              => Event_Feed_Calendar_Post_Types::PTYPE,
 			'post_status'            => 'any',
 			'numberposts'            => 2,
 			'fields'                 => 'ids',
@@ -804,7 +804,7 @@ final class EFC_Importer {
 	 */
 	private static function remove_post( $post_id, $mode ) {
 		$post = get_post( $post_id );
-		if ( ! $post || EFC_Post_Types::PTYPE !== $post->post_type || 'trash' === $post->post_status ) {
+		if ( ! $post || Event_Feed_Calendar_Post_Types::PTYPE !== $post->post_type || 'trash' === $post->post_status ) {
 			return false;
 		}
 		if ( 'draft' === $mode && 'draft' !== $post->post_status ) {
@@ -854,7 +854,7 @@ final class EFC_Importer {
 		$response = wp_safe_remote_get( $url, array(
 			'timeout'             => 30,
 			'redirection'         => 3,
-			'user-agent'          => 'EventFeedCalendar/' . EFC_VERSION . ' (+WordPress)',
+			'user-agent'          => 'EventFeedCalendar/' . EVENT_FEED_CALENDAR_VERSION . ' (+WordPress)',
 			// Read one extra byte to detect silent truncation by the HTTP transport.
 			'limit_response_size' => self::MAX_FEED_BYTES + 1,
 		) );

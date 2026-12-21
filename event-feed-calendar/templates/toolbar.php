@@ -1,6 +1,6 @@
 <?php
 if ( ! defined( 'ABSPATH' ) ) exit;
-$efc_action = EFC_Calendar::archive_url();
+$efc_action = Event_Feed_Calendar::archive_url();
 // Browsers replace the query string on GET submission, including plain permalink routes.
 wp_parse_str( (string) wp_parse_url( $efc_action, PHP_URL_QUERY ), $efc_route );
 $efc_route = array_diff_key( array_filter( $efc_route, 'is_string' ), array_flip( array( 'efview', 'efkind', 'efq', 'efday', 'efm', 'efp', 'efpast' ) ) );
@@ -8,7 +8,7 @@ $efc_route = array_diff_key( array_filter( $efc_route, 'is_string' ), array_flip
 <div class="efc-toolbar">
 	<?php if ( $efc_kinds ) : ?>
 		<form class="efc-kinds" method="get" action="<?php echo esc_url( $efc_action ); ?>">
-			<?php foreach ( $efc_route + array( 'efview' => $efc_view, 'efq' => $efc_search, 'efday' => $efc_day, 'efm' => '' !== $efc_month ? $efc_ym : '' ) as $efc_name => $efc_value ) :
+			<?php foreach ( $efc_route + array( 'efview' => $efc_view, 'efq' => $efc_search, 'efday' => $efc_day, 'efm' => '' !== ( $efc_month ?? Event_Feed_Calendar::query_text( 'efm' ) ) ? $efc_ym : '' ) as $efc_name => $efc_value ) :
 				if ( '' === $efc_value ) continue; ?>
 				<input type="hidden" name="<?php echo esc_attr( $efc_name ); ?>" value="<?php echo esc_attr( $efc_value ); ?>">
 			<?php endforeach; ?>
@@ -44,7 +44,7 @@ $efc_route = array_diff_key( array_filter( $efc_route, 'is_string' ), array_flip
 			<input type="date" name="efday" aria-label="<?php esc_attr_e( 'Date', 'event-feed-calendar' ); ?>" value="<?php echo esc_attr( $efc_day ); ?>">
 			<button type="submit"><?php esc_html_e( 'Search', 'event-feed-calendar' ); ?></button>
 			<a href="<?php echo esc_url( add_query_arg( array( 'efview' => 'list', 'efday' => wp_date( 'Y-m-d' ) ), $efc_base ) ); ?>"><?php esc_html_e( 'Today', 'event-feed-calendar' ); ?></a>
-			<?php if ( $efc_search || $efc_day ) : ?><a href="<?php echo esc_url( EFC_Calendar::archive_url() ); ?>"><?php esc_html_e( 'Clear filters', 'event-feed-calendar' ); ?></a><?php endif; ?>
+			<?php if ( $efc_search || $efc_day ) : ?><a href="<?php echo esc_url( Event_Feed_Calendar::archive_url() ); ?>"><?php esc_html_e( 'Clear filters', 'event-feed-calendar' ); ?></a><?php endif; ?>
 		</form>
 	</details>
 </div>

@@ -7,7 +7,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-final class EFC_Web_Sources {
+final class Event_Feed_Calendar_Web_Sources {
 
 	public static function supports( $type ) {
 		return in_array( $type, array( 'fb', 'html' ), true );
@@ -26,21 +26,21 @@ final class EFC_Web_Sources {
 		);
 		if ( 'fb' === $feed['type'] ) {
 			$by_key = array();
-			foreach ( EFC_Facebook::parse( $body, $opts, $warnings ) as $o ) {
+			foreach ( Event_Feed_Calendar_Facebook::parse( $body, $opts, $warnings ) as $o ) {
 				$by_key[ $o['key'] ] = $o;
 			}
-			$ids = EFC_Facebook::extract_event_ids( $body );
+			$ids = Event_Feed_Calendar_Facebook::extract_event_ids( $body );
 			$limit = $preview ? 8 : 40;
 			$result['truncated'] = count( $ids ) > $limit;
 			$ids = array_slice( $ids, 0, $limit );
 			foreach ( $ids as $id ) {
 				usleep( 150000 );
-				$resp = EFC_Importer::fetch( 'https://www.facebook.com/events/' . $id . '/' );
+				$resp = Event_Feed_Calendar_Importer::fetch( 'https://www.facebook.com/events/' . $id . '/' );
 				if ( is_wp_error( $resp ) ) {
 					$result['truncated'] = true;
 					continue;
 				}
-				$children = EFC_Facebook::parse( (string) wp_remote_retrieve_body( $resp ), $opts, $warnings );
+				$children = Event_Feed_Calendar_Facebook::parse( (string) wp_remote_retrieve_body( $resp ), $opts, $warnings );
 				if ( ! $children ) {
 					$result['truncated'] = true;
 				}
@@ -57,7 +57,7 @@ final class EFC_Web_Sources {
 		}
 
 		$config = isset( $feed['config'] ) && is_array( $feed['config'] ) ? $feed['config'] : array();
-		$result['occurrences'] = EFC_Scraper::parse( $body, $feed['url'], $config, $opts, $warnings );
+		$result['occurrences'] = Event_Feed_Calendar_Scraper::parse( $body, $feed['url'], $config, $opts, $warnings );
 		$result['truncated'] = ! empty( $warnings );
 		if ( empty( $result['occurrences'] ) ) {
 			$result['error'] = __( 'No events found. Pages with schema.org JSON-LD are supported automatically. For other pages, add a JSON selector configuration to the source line.', 'event-feed-calendar' );

@@ -14,7 +14,7 @@ function check_directory_calendar( $ok, $message ) {
 	}
 }
 
-check_directory_calendar( ! EFC_Plugin::supports_scraping() && ! class_exists( 'EFC_Web_Sources', false ),
+check_directory_calendar( ! Event_Feed_Calendar_Plugin::supports_scraping() && ! class_exists( 'Event_Feed_Calendar_Web_Sources', false ),
 	'directory build has no website importer' );
 wp_set_current_user( 0 );
 $run = uniqid( 'directory-' );
@@ -44,7 +44,7 @@ update_option( 'efc_settings', array( 'feeds_raw' => $mixed, 'interval' => 1800 
 wp_set_current_user( 1 );
 set_current_screen( 'ef_event_page_efc-settings' );
 ob_start();
-EFC_Admin::import_notice();
+Event_Feed_Calendar_Admin::import_notice();
 $notice = ob_get_clean();
 check_directory_calendar( false !== strpos( $notice, 'are paused' ), 'settings page warns administrators about paused sources' );
 $redirect = static function () { throw new RuntimeException( 'saved' ); };
@@ -55,7 +55,7 @@ $_POST = wp_slash( array(
 ) );
 $_REQUEST = $_POST;
 try {
-	EFC_Admin::maybe_save_settings();
+	Event_Feed_Calendar_Admin::maybe_save_settings();
 } catch ( RuntimeException $e ) {
 	check_directory_calendar( 'saved' === $e->getMessage(), 'settings form redirected' );
 }
@@ -63,28 +63,28 @@ remove_filter( 'wp_redirect', $redirect );
 $_REQUEST = array();
 $_POST = array();
 wp_set_current_user( 0 );
-check_directory_calendar( EFC_Plugin::settings()['enable_conditions'], 'forecast choice persisted' );
-EFC_Importer::import_content( $body, $web_id, 'Club', EFC_Plugin::settings() );
-$prior = get_option( EFC_Importer::OPT_STATE )[ $web_id ];
+check_directory_calendar( Event_Feed_Calendar_Plugin::settings()['enable_conditions'], 'forecast choice persisted' );
+Event_Feed_Calendar_Importer::import_content( $body, $web_id, 'Club', Event_Feed_Calendar_Plugin::settings() );
+$prior = get_option( Event_Feed_Calendar_Importer::OPT_STATE )[ $web_id ];
 $web_post = reset( $prior['posts'] );
-$feeds = EFC_Plugin::get_feeds();
-$saved = EFC_Plugin::get_feeds( true );
-check_directory_calendar( $mixed === EFC_Plugin::settings()['feeds_raw'] && 1 === count( $feeds )
+$feeds = Event_Feed_Calendar_Plugin::get_feeds();
+$saved = Event_Feed_Calendar_Plugin::get_feeds( true );
+check_directory_calendar( $mixed === Event_Feed_Calendar_Plugin::settings()['feeds_raw'] && 1 === count( $feeds )
 	&& 4 === count( $saved ) && $web_id === $saved[0]['id'] && '.entry' === $saved[0]['config']['item']
 	&& 'ics' === $feeds[0]['type'] && $url === $feeds[0]['url'] && 'Training' === $feeds[0]['category'],
 	'mixed settings survive the upgrade and only enabled iCalendar sources run' );
 $feed = $feeds[0]['id'];
 foreach ( array_slice( $saved, 0, 3 ) as $paused ) {
 	$warnings = array();
-	$preview = EFC_Importer::source_occurrences( $paused, $warnings, true );
+	$preview = Event_Feed_Calendar_Importer::source_occurrences( $paused, $warnings, true );
 	check_directory_calendar( $preview['error'] && ! $requests, $paused['type'] . ' preview stops before any HTTP request' );
 }
 
-EFC_Plugin::reschedule();
-$scheduled = wp_get_scheduled_event( EFC_Plugin::CRON );
+Event_Feed_Calendar_Plugin::reschedule();
+$scheduled = wp_get_scheduled_event( Event_Feed_Calendar_Plugin::CRON );
 check_directory_calendar( $scheduled && 1800 === $scheduled->interval, 'active feed schedules the configured interval' );
-do_action( EFC_Plugin::CRON );
-$state = get_option( EFC_Importer::OPT_STATE );
+do_action( Event_Feed_Calendar_Plugin::CRON );
+$state = get_option( Event_Feed_Calendar_Importer::OPT_STATE );
 check_directory_calendar( array( $url ) === $requests && 1 === ( $state[ $feed ]['last']['created'] ?? 0 ),
 	'cron fetches just the active feed and imports a post even when another source shares its UID' );
 $post = reset( $state[ $feed ]['posts'] );
@@ -95,8 +95,8 @@ check_directory_calendar( $post !== $web_post && 'publish' === get_post_status( 
 $revision = 2;
 foreach ( array( 'partial', 'malformed', 'oversized', 'transport' ) as $case ) {
 	$body = $calendar( 'Other', $revision++ );
-	$reports = EFC_Importer::run_feeds();
-	$state = get_option( EFC_Importer::OPT_STATE );
+	$reports = Event_Feed_Calendar_Importer::run_feeds();
+	$state = get_option( Event_Feed_Calendar_Importer::OPT_STATE );
 	check_directory_calendar( 1 === count( $reports ) && ( 'calendar.example.org / ' . $feed ) === $reports[0]['label']
 		&& ! isset( $reports[0]['url'] ) && isset( $state[ $feed ]['missing'][ $key ] ) && 'publish' === get_post_status( $post ),
 		"one complete omission before $case import keeps the original event" );
@@ -109,23 +109,23 @@ foreach ( array( 'partial', 'malformed', 'oversized', 'transport' ) as $case ) {
 	} else {
 		$body = new WP_Error( 'http_request_failed', 'Failed to download ' . $url );
 	}
-	$reports = EFC_Importer::run_feeds();
-	$state = get_option( EFC_Importer::OPT_STATE );
+	$reports = Event_Feed_Calendar_Importer::run_feeds();
+	$state = get_option( Event_Feed_Calendar_Importer::OPT_STATE );
 	$accepted = in_array( $case, array( 'partial', 'malformed' ), true );
 	check_directory_calendar( $accepted === (bool) $reports[0]['summary']['ok'] && empty( $state[ $feed ]['missing'] )
 		&& $post === $state[ $feed ]['posts'][ $key ] && 'publish' === get_post_status( $post ),
 		"$case import resets pending withdrawals and preserves the post and registry" );
-	$history = wp_json_encode( array( $reports, $state, get_option( EFC_Importer::OPT_LOG ) ), JSON_UNESCAPED_SLASHES );
+	$history = wp_json_encode( array( $reports, $state, get_option( Event_Feed_Calendar_Importer::OPT_LOG ) ), JSON_UNESCAPED_SLASHES );
 	check_directory_calendar( false === strpos( $history, "private-$run" ) && false === strpos( $history, 'subscription=example' ),
 		"$case import keeps subscription details out of reports, logs and status" );
 }
 
-update_option( EFC_Plugin::OPT_SETTINGS, array( 'feeds_raw' => $inactive ) );
-EFC_Plugin::ensure_schedule();
+update_option( Event_Feed_Calendar_Plugin::OPT_SETTINGS, array( 'feeds_raw' => $inactive ) );
+Event_Feed_Calendar_Plugin::ensure_schedule();
 $count = count( $requests );
-do_action( EFC_Plugin::CRON );
-check_directory_calendar( ! EFC_Plugin::get_feeds() && ! wp_next_scheduled( EFC_Plugin::CRON )
+do_action( Event_Feed_Calendar_Plugin::CRON );
+check_directory_calendar( ! Event_Feed_Calendar_Plugin::get_feeds() && ! wp_next_scheduled( Event_Feed_Calendar_Plugin::CRON )
 	&& $count === count( $requests ) && array( $url ) === array_unique( $requests ), 'inactive sources alone clear cron and never trigger requests' );
-check_directory_calendar( $inactive === EFC_Plugin::settings()['feeds_raw'] && $prior === get_option( EFC_Importer::OPT_STATE )[ $web_id ]
+check_directory_calendar( $inactive === Event_Feed_Calendar_Plugin::settings()['feeds_raw'] && $prior === get_option( Event_Feed_Calendar_Importer::OPT_STATE )[ $web_id ]
 	&& 'publish' === get_post_status( $web_post ), 'paused source configuration, import history and posts stay intact' );
 remove_filter( 'pre_http_request', $mock, 10 );

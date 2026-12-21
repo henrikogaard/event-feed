@@ -9,7 +9,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-final class EFC_Admin {
+final class Event_Feed_Calendar_Admin {
 
 	const SLUG = 'efc-settings';
 
@@ -43,16 +43,16 @@ final class EFC_Admin {
 			return;
 		}
 		$screen = get_current_screen();
-		if ( $screen && ( EFC_Post_Types::PTYPE === $screen->post_type || 'ef_event_page_' . self::SLUG === $screen->id )
-			&& ! EFC_Plugin::supports_scraping() && count( EFC_Plugin::get_feeds( true ) ) > count( EFC_Plugin::get_feeds() ) ) {
+		if ( $screen && ( Event_Feed_Calendar_Post_Types::PTYPE === $screen->post_type || 'ef_event_page_' . self::SLUG === $screen->id )
+			&& ! Event_Feed_Calendar_Plugin::supports_scraping() && count( Event_Feed_Calendar_Plugin::get_feeds( true ) ) > count( Event_Feed_Calendar_Plugin::get_feeds() ) ) {
 			printf( '<div class="notice notice-warning"><p><a href="%s">%s</a></p></div>', esc_url( self::page_url() ),
 				esc_html__( 'This edition imports ICS only. Website and Facebook sources are paused. Saved sources and existing events are preserved.', 'event-feed-calendar' ) );
 		}
-		$state = get_option( EFC_Importer::OPT_STATE, array() );
-		$interval = EFC_Plugin::settings()['interval'];
-		foreach ( EFC_Plugin::get_feeds() as $feed ) {
+		$state = get_option( Event_Feed_Calendar_Importer::OPT_STATE, array() );
+		$interval = Event_Feed_Calendar_Plugin::settings()['interval'];
+		foreach ( Event_Feed_Calendar_Plugin::get_feeds() as $feed ) {
 			$last = $state[ $feed['id'] ]['last'] ?? array();
-			$due = wp_next_scheduled( EFC_Plugin::CRON );
+			$due = wp_next_scheduled( Event_Feed_Calendar_Plugin::CRON );
 			if ( ! $last && $due && $due > time() - 900 ) {
 				continue;
 			}
@@ -91,7 +91,7 @@ final class EFC_Admin {
 		}
 		check_admin_referer( 'efc_settings', '_efc_nonce' );
 
-		$old = EFC_Plugin::settings();
+		$old = Event_Feed_Calendar_Plugin::settings();
 		$in = $_POST;
 		$settings = array(
 			'feeds_raw'        => trim( wp_strip_all_tags( wp_unslash( $in['efc_feeds'] ?? '' ) ) ),
@@ -127,18 +127,18 @@ final class EFC_Admin {
 				$settings['feeds_raw'] = trim( $settings['feeds_raw'] . "\n" . $record );
 			}
 		}
-		update_option( EFC_Plugin::OPT_SETTINGS, $settings );
+		update_option( Event_Feed_Calendar_Plugin::OPT_SETTINGS, $settings );
 		if ( $settings['events_slug'] !== $old['events_slug'] || $settings['single_slug'] !== $old['single_slug'] ) {
 			// Rebuild on the next request, after init registers the new slugs.
 			delete_option( 'rewrite_rules' );
 		}
-		EFC_Plugin::reschedule();
+		Event_Feed_Calendar_Plugin::reschedule();
 
 		/* translators: %d: Number of active sources. */
-		$msg = sprintf( __( 'Settings saved. Active sources: %d.', 'event-feed-calendar' ), count( EFC_Plugin::get_feeds() ) );
+		$msg = sprintf( __( 'Settings saved. Active sources: %d.', 'event-feed-calendar' ), count( Event_Feed_Calendar_Plugin::get_feeds() ) );
 		foreach ( preg_split( '/\r\n|\r|\n/', $settings['feeds_raw'] ) as $line ) {
 			$line = trim( $line );
-			if ( '' !== $line && '#' !== $line[0] && ! EFC_Plugin::parse_source_line( $line ) ) {
+			if ( '' !== $line && '#' !== $line[0] && ! Event_Feed_Calendar_Plugin::parse_source_line( $line ) ) {
 				$msg .= ' ' . __( 'Some lines were not recognized. Check the source format.', 'event-feed-calendar' );
 				break;
 			}
@@ -156,7 +156,7 @@ final class EFC_Admin {
 			'efc_event_details',
 			__( 'Event details', 'event-feed-calendar' ),
 			array( __CLASS__, 'render_meta_box' ),
-			EFC_Post_Types::PTYPE,
+			Event_Feed_Calendar_Post_Types::PTYPE,
 			'normal',
 			'high'
 		);
@@ -207,13 +207,13 @@ final class EFC_Admin {
 				<td><input id="efc_gallery" name="efc_gallery" value="<?php echo esc_attr( get_post_meta( $post->ID, '_efc_gallery', true ) ); ?>" class="regular-text">
 				<?php if ( current_user_can( 'upload_files' ) ) :
 					wp_enqueue_media();
-					wp_enqueue_script( 'efc-gallery', plugins_url( 'assets/gallery.js', EFC_PLUGIN_FILE ), array( 'media-editor' ), filemtime( EFC_PATH . 'assets/gallery.js' ), true ); ?>
+					wp_enqueue_script( 'efc-gallery', plugins_url( 'assets/gallery.js', EVENT_FEED_CALENDAR_PLUGIN_FILE ), array( 'media-editor' ), filemtime( EVENT_FEED_CALENDAR_PATH . 'assets/gallery.js' ), true ); ?>
 					<button type="button" class="button" id="efc-photos"><?php esc_html_e( 'Select photos', 'event-feed-calendar' ); ?></button>
 				<?php endif; ?></td>
 			</tr>
 			<?php if ( current_user_can( 'manage_options' ) ) : ?>
 				<tr><th><?php esc_html_e( 'Confirmed attendees', 'event-feed-calendar' ); ?></th>
-				<td><?php echo esc_html( implode( ', ', EFC_Hub::guests( $post->ID ) ) ?: '—' ); ?></td></tr>
+				<td><?php echo esc_html( implode( ', ', Event_Feed_Calendar_Hub::guests( $post->ID ) ) ?: '—' ); ?></td></tr>
 			<?php endif; ?>
 			<tr>
 				<th><label for="efc_credit"><?php esc_html_e( 'Public credit', 'event-feed-calendar' ); ?></label></th>
@@ -241,7 +241,7 @@ final class EFC_Admin {
 
 		if ( isset( $_POST['efc_point'] ) ) {
 			$input = sanitize_text_field( wp_unslash( $_POST['efc_point'] ) );
-			$point = EFC_Hub::coordinates( $input );
+			$point = Event_Feed_Calendar_Hub::coordinates( $input );
 			if ( $point || '' === $input ) update_post_meta( $post_id, '_efc_point', $point ? implode( ',', $point ) : '' );
 		}
 		if ( isset( $_POST['efc_gallery'] ) && current_user_can( 'upload_files' ) ) {
@@ -327,10 +327,10 @@ final class EFC_Admin {
 	public static function column_content( $column, $post_id ) {
 		if ( 'efc_start' === $column ) {
 			$s = (string) get_post_meta( $post_id, '_ef_start_local', true );
-			echo $s ? esc_html( EFC_Calendar::format_dt( $s, (string) get_post_meta( $post_id, '_ef_tz', true ), 'Y-m-d H:i' ) ) : '&mdash;';
+			echo $s ? esc_html( Event_Feed_Calendar::format_dt( $s, (string) get_post_meta( $post_id, '_ef_tz', true ), 'Y-m-d H:i' ) ) : '&mdash;';
 		} elseif ( 'efc_end' === $column ) {
 			$e = (string) get_post_meta( $post_id, '_ef_end_local', true );
-			echo $e ? esc_html( EFC_Calendar::format_dt( $e, (string) get_post_meta( $post_id, '_ef_tz', true ), 'Y-m-d H:i' ) ) : '&mdash;';
+			echo $e ? esc_html( Event_Feed_Calendar::format_dt( $e, (string) get_post_meta( $post_id, '_ef_tz', true ), 'Y-m-d H:i' ) ) : '&mdash;';
 		} elseif ( 'efc_allday' === $column ) {
 			echo '1' === get_post_meta( $post_id, '_ef_all_day', true ) ? '&#10003;' : '';
 		} elseif ( 'efc_source' === $column ) {
@@ -368,7 +368,7 @@ final class EFC_Admin {
 		}
 
 		// Month filter dropdown (events that start in the chosen month).
-		$month = EFC_Calendar::query_text( 'efc_month' );
+		$month = Event_Feed_Calendar::query_text( 'efc_month' );
 		if ( '' !== $month && preg_match( '/^\d{4}-(0[1-9]|1[0-2])$/', $month ) ) {
 			$tz = wp_timezone();
 			$first = new DateTimeImmutable( $month . '-01 00:00:00', $tz );
@@ -390,10 +390,10 @@ final class EFC_Admin {
 	 * @param string $post_type
 	 */
 	public static function month_filter_dropdown( $post_type ) {
-		if ( EFC_Post_Types::PTYPE !== $post_type ) {
+		if ( Event_Feed_Calendar_Post_Types::PTYPE !== $post_type ) {
 			return;
 		}
-		$current = EFC_Calendar::query_text( 'efc_month' );
+		$current = Event_Feed_Calendar::query_text( 'efc_month' );
 		$now = new DateTimeImmutable( 'now', wp_timezone() );
 		echo '<select name="efc_month" id="filter-by-efc-month">';
 		echo '<option value="">' . esc_html__( 'All months', 'event-feed-calendar' ) . '</option>';
@@ -416,21 +416,21 @@ final class EFC_Admin {
 		}
 		check_admin_referer( 'efc_action' );
 
-		if ( get_transient( EFC_Plugin::LOCK ) ) {
+		if ( get_transient( Event_Feed_Calendar_Plugin::LOCK ) ) {
 			set_transient( 'efc_notice', array( 'msg' => 'An import is already running; try again in a few minutes.', 'type' => 'error' ), 120 );
 			wp_safe_redirect( self::page_url() );
 			exit;
 		}
-		set_transient( EFC_Plugin::LOCK, 1, 15 * MINUTE_IN_SECONDS );
+		set_transient( Event_Feed_Calendar_Plugin::LOCK, 1, 15 * MINUTE_IN_SECONDS );
 		try {
-			$results = EFC_Importer::run_feeds( true );
+			$results = Event_Feed_Calendar_Importer::run_feeds( true );
 		} catch ( Exception $e ) {
 			$message = __( 'The manual import failed.', 'event-feed-calendar' );
-			EFC_Importer::log( $message, 'error' );
+			Event_Feed_Calendar_Importer::log( $message, 'error' );
 			$results = array();
 			set_transient( 'efc_notice', array( 'msg' => $message, 'type' => 'error' ), 120 );
 		} finally {
-			delete_transient( EFC_Plugin::LOCK );
+			delete_transient( Event_Feed_Calendar_Plugin::LOCK );
 		}
 
 		if ( ! empty( $results ) ) {
@@ -460,7 +460,7 @@ final class EFC_Admin {
 		if ( ! empty( $_POST['efc_schedule'] ) ) {
 			$raw = self::tec_source( absint( $_POST['efc_schedule'] ) );
 		}
-		$feed = EFC_Plugin::parse_source_line( $raw );
+		$feed = Event_Feed_Calendar_Plugin::parse_source_line( $raw );
 		if ( null === $feed ) {
 			set_transient( 'efc_notice', array( 'msg' => 'Enter a valid source line (same syntax as the sources box).', 'type' => 'error' ), 120 );
 			wp_safe_redirect( self::page_url() );
@@ -468,7 +468,7 @@ final class EFC_Admin {
 		}
 
 		$warnings = array();
-		$source = EFC_Importer::source_occurrences( $feed, $warnings, true );
+		$source = Event_Feed_Calendar_Importer::source_occurrences( $feed, $warnings, true );
 		if ( null !== $source['error'] ) {
 			set_transient( 'efc_test_result', array( 'ok' => 0, 'error' => $source['error'], 'body' => '' ), 300 );
 			wp_safe_redirect( self::page_url() );
@@ -532,7 +532,7 @@ final class EFC_Admin {
 		}
 
 		$category = sanitize_text_field( wp_unslash( isset( $_POST['efc_upload_category'] ) ? $_POST['efc_upload_category'] : '' ) );
-		$summary = EFC_Importer::import_content( $body, 'manual', $category, EFC_Plugin::settings(), false );
+		$summary = Event_Feed_Calendar_Importer::import_content( $body, 'manual', $category, Event_Feed_Calendar_Plugin::settings(), false );
 
 		set_transient( 'efc_notice', array(
 			'msg'  => sprintf(
@@ -553,7 +553,7 @@ final class EFC_Admin {
 			wp_die( 'You are not allowed to do that.' );
 		}
 		check_admin_referer( 'efc_action' );
-		update_option( EFC_Importer::OPT_LOG, array() );
+		update_option( Event_Feed_Calendar_Importer::OPT_LOG, array() );
 		set_transient( 'efc_notice', array( 'msg' => 'Log cleared.', 'type' => 'success' ), 120 );
 		wp_safe_redirect( self::page_url() );
 		exit;
@@ -680,7 +680,7 @@ final class EFC_Admin {
 		}
 
 		$new_id = wp_insert_post( wp_slash( array(
-			'post_type'    => EFC_Post_Types::PTYPE,
+			'post_type'    => Event_Feed_Calendar_Post_Types::PTYPE,
 			'post_status'  => $post->post_status,
 			'post_password' => $post->post_password,
 			'post_name'    => $post->post_name,
@@ -711,7 +711,7 @@ final class EFC_Admin {
 		}
 		$uid = get_post_meta( $tec_id, '_uid', true );
 		$source = get_post_meta( $tec_id, '_tribe_aggregator_source', true );
-		$feed = is_string( $source ) ? EFC_Plugin::parse_source_line( $source ) : null;
+		$feed = is_string( $source ) ? Event_Feed_Calendar_Plugin::parse_source_line( $source ) : null;
 		if ( $uid && $feed ) {
 			update_post_meta( $new_id, '_ef_series', $uid );
 			update_post_meta( $new_id, '_ef_feed', $feed['id'] );
@@ -722,7 +722,7 @@ final class EFC_Admin {
 		if ( $venue_id ) {
 			$venue = get_post( $venue_id );
 			if ( $venue ) {
-				$term = EFC_Importer::find_or_create_term( 'ef_venue', $venue->post_title, array(
+				$term = Event_Feed_Calendar_Importer::find_or_create_term( 'ef_venue', $venue->post_title, array(
 					'address' => (string) get_post_meta( $venue_id, '_VenueAddress', true ),
 				) );
 				if ( $term ) {
@@ -734,7 +734,7 @@ final class EFC_Admin {
 		if ( $org_id ) {
 			$org = get_post( $org_id );
 			if ( $org ) {
-				$term = EFC_Importer::find_or_create_term( 'ef_organizer', $org->post_title, array(
+				$term = Event_Feed_Calendar_Importer::find_or_create_term( 'ef_organizer', $org->post_title, array(
 					'email' => (string) get_post_meta( $org_id, '_OrganizerEmail', true ),
 				) );
 				if ( $term ) {
@@ -745,7 +745,7 @@ final class EFC_Admin {
 		$cats = wp_get_post_terms( $tec_id, 'tribe_events_cat' );
 		if ( $cats && ! is_wp_error( $cats ) ) {
 			foreach ( $cats as $cat ) {
-				$term = EFC_Importer::find_or_create_term( 'ef_event_cat', $cat->name, array() );
+				$term = Event_Feed_Calendar_Importer::find_or_create_term( 'ef_event_cat', $cat->name, array() );
 				if ( $term ) {
 					wp_set_object_terms( $new_id, array( (int) $term->term_id ), 'ef_event_cat', true );
 				}
@@ -763,8 +763,8 @@ final class EFC_Admin {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( 'You are not allowed to manage these settings.' );
 		}
-		$settings = EFC_Plugin::settings();
-		$feeds    = EFC_Plugin::get_feeds();
+		$settings = Event_Feed_Calendar_Plugin::settings();
+		$feeds    = Event_Feed_Calendar_Plugin::get_feeds();
 		$schedules = array();
 		$records = get_posts( array(
 			'post_type' => 'tribe-ea-record', 'post_status' => 'tribe-ea-schedule', 'numberposts' => -1,
@@ -783,7 +783,7 @@ final class EFC_Admin {
 			echo '<div class="notice ' . esc_attr( $type ) . ' is-dismissible"><p>' . esc_html( $notice['msg'] ) . '</p></div>';
 		}
 
-		$test_mail = EFC_Calendar::query_text( 'efc_test_mail' );
+		$test_mail = Event_Feed_Calendar::query_text( 'efc_test_mail' );
 		if ( 'accepted' === $test_mail ) {
 			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'WordPress accepted the test email. Check your inbox and spam folder.', 'event-feed-calendar' ) . '</p></div>';
 		} elseif ( 'failed' === $test_mail ) {
@@ -817,7 +817,7 @@ final class EFC_Admin {
 							<p class="description">
 								<?php esc_html_e( 'One source per line. Lines starting with # are ignored. Optional category prefix: "Category :: source".', 'event-feed-calendar' ); ?><br />
 								<?php esc_html_e( 'Enter a direct ICS link. Saving schedules requests from your server to the listed hosts. Keep private feed links confidential.', 'event-feed-calendar' ); ?>
-								<?php if ( EFC_Plugin::supports_scraping() ) : ?>
+								<?php if ( Event_Feed_Calendar_Plugin::supports_scraping() ) : ?>
 									<br><?php esc_html_e( 'For permitted public pages, prefix the URL with fb for Facebook or html for websites. Website sources support JSON-LD or a trailing JSON object with CSS selectors.', 'event-feed-calendar' ); ?>
 								<?php endif; ?>
 							</p>
@@ -1046,11 +1046,11 @@ final class EFC_Admin {
 	}
 
 	private static function render_feed_status( array $feeds ) {
-		$state = get_option( EFC_Importer::OPT_STATE, array() );
+		$state = get_option( Event_Feed_Calendar_Importer::OPT_STATE, array() );
 		if ( ! is_array( $state ) ) {
 			$state = array();
 		}
-		$next = wp_next_scheduled( EFC_Plugin::CRON );
+		$next = wp_next_scheduled( Event_Feed_Calendar_Plugin::CRON );
 		?>
 		<h2 class="title"><?php esc_html_e( 'Source status', 'event-feed-calendar' ); ?></h2>
 		<?php if ( ! $feeds ) : ?>
@@ -1076,7 +1076,7 @@ final class EFC_Admin {
 						}
 						?>
 						<tr>
-							<td><code style="word-break:break-all;"><?php echo esc_html( EFC_Importer::source_label( $feed ) ); ?></code></td>
+							<td><code style="word-break:break-all;"><?php echo esc_html( Event_Feed_Calendar_Importer::source_label( $feed ) ); ?></code></td>
 							<td><?php echo esc_html( isset( $type_labels[ $feed['type'] ] ) ? $type_labels[ $feed['type'] ] : $feed['type'] ); ?></td>
 							<td><?php echo esc_html( '' !== $feed['category'] ? $feed['category'] : '-' ); ?></td>
 							<td><?php echo ! empty( $last['t'] ) ? esc_html( get_date_from_gmt( gmdate( 'Y-m-d H:i:s', (int) $last['t'] ), 'Y-m-d H:i' ) ) : 'never'; ?></td>
@@ -1182,7 +1182,7 @@ final class EFC_Admin {
 	}
 
 	private static function render_log() {
-		$log = get_option( EFC_Importer::OPT_LOG, array() );
+		$log = get_option( Event_Feed_Calendar_Importer::OPT_LOG, array() );
 		if ( ! is_array( $log ) ) {
 			$log = array();
 		}

@@ -30,19 +30,19 @@ function token_for( $action ) {
 	return $match[1] ?? '';
 }
 add_filter( 'wp_redirect', function ( $url ) { throw new RuntimeException( $url ); } );
-hub_check( class_exists( 'EFC_Hub' ), 'hub registered' );
-$settings = EFC_Plugin::defaults();
+hub_check( class_exists( 'Event_Feed_Calendar_Hub' ), 'hub registered' );
+$settings = Event_Feed_Calendar_Plugin::defaults();
 $settings['email_alerts'] = 'enabled';
 $settings['filters'] = "walk|Walking|walk\nswim|Swimming|swim";
-update_option( EFC_Plugin::OPT_SETTINGS, $settings );
+update_option( Event_Feed_Calendar_Plugin::OPT_SETTINGS, $settings );
 $start = time() + 86400;
 $id = wp_insert_post( array( 'post_type' => 'ef_event', 'post_title' => 'Evening walk', 'post_status' => 'publish',
 	'meta_input' => array( '_ef_start_ts' => $start, '_ef_end_ts' => $start + 3600,
 	'_ef_start_local' => gmdate( 'Y-m-d H:i:s', $start ), '_ef_end_local' => gmdate( 'Y-m-d H:i:s', $start + 3600 ),
 	'_efc_point' => '58.97,5.73' ),
 ) );
-hub_check( EFC_Hub::point( $id ) === array( 58.97, 5.73 ), 'manual coordinates' );
-hub_check( ! EFC_Hub::coordinates( '91,5' ) && ! EFC_Hub::coordinates( '58,??' ), 'invalid coordinates rejected' );
+hub_check( Event_Feed_Calendar_Hub::point( $id ) === array( 58.97, 5.73 ), 'manual coordinates' );
+hub_check( ! Event_Feed_Calendar_Hub::coordinates( '91,5' ) && ! Event_Feed_Calendar_Hub::coordinates( '58,??' ), 'invalid coordinates rejected' );
 $requests = 0;
 add_filter( 'pre_http_request', function ( $pre, $args, $url ) use ( $start, &$requests ) {
 	$requests++;
@@ -51,33 +51,33 @@ add_filter( 'pre_http_request', function ( $pre, $args, $url ) use ( $start, &$r
 		: '<tide><data><waterlevel flag="high" time="' . gmdate( 'c', $start ) . '"/></data></tide>';
 	return array( 'response' => array( 'code' => 200 ), 'body' => $body );
 }, 10, 3 );
-hub_check( ! EFC_Hub::conditions( $id ) && 0 === $requests, 'forecasts off by default' );
+hub_check( ! Event_Feed_Calendar_Hub::conditions( $id ) && 0 === $requests, 'forecasts off by default' );
 unset( $settings['enable_conditions'] );
 $settings['disable_conditions'] = false;
-update_option( EFC_Plugin::OPT_SETTINGS, $settings );
-hub_check( ! EFC_Hub::conditions( $id ) && 0 === $requests, 'legacy defaults do not opt in to forecasts' );
+update_option( Event_Feed_Calendar_Plugin::OPT_SETTINGS, $settings );
+hub_check( ! Event_Feed_Calendar_Hub::conditions( $id ) && 0 === $requests, 'legacy defaults do not opt in to forecasts' );
 $settings['enable_conditions'] = true;
-update_option( EFC_Plugin::OPT_SETTINGS, $settings );
-$lines = EFC_Hub::conditions( $id );
+update_option( Event_Feed_Calendar_Plugin::OPT_SETTINGS, $settings );
+$lines = Event_Feed_Calendar_Hub::conditions( $id );
 hub_check( 2 === count( $lines ) && false !== strpos( $lines['MET Norway'], '8 m/s' ) && false !== strpos( $lines['Kartverket'], 'Flo' ), 'forecast and tide at event time' );
-hub_check( EFC_Hub::conditions( $id ) === $lines && 2 === $requests, 'provider responses cached' );
+hub_check( Event_Feed_Calendar_Hub::conditions( $id ) === $lines && 2 === $requests, 'provider responses cached' );
 $settings['enable_conditions'] = false;
-update_option( EFC_Plugin::OPT_SETTINGS, $settings );
-hub_check( ! EFC_Hub::conditions( $id ) && 2 === $requests, 'opting out also hides cached forecasts' );
+update_option( Event_Feed_Calendar_Plugin::OPT_SETTINGS, $settings );
+hub_check( ! Event_Feed_Calendar_Hub::conditions( $id ) && 2 === $requests, 'opting out also hides cached forecasts' );
 $settings['enable_conditions'] = true;
 $settings['archive_view'] = 'list';
 $settings['notice_title'] = 'Regular activities';
 $settings['notice_times'] = "Wednesday|18.00\nSunday|11.00";
 $settings['notice_text'] = 'Schedule subject to confirmation.';
 $settings['notice_art'] = 'diving';
-update_option( EFC_Plugin::OPT_SETTINGS, $settings );
+update_option( Event_Feed_Calendar_Plugin::OPT_SETTINGS, $settings );
 // Keep the test independent of the installed theme and its header/footer side effects.
 add_filter( 'stylesheet_directory', static function () { return __DIR__ . '/fixtures'; } );
 if ( function_exists( 'wp_set_template_globals' ) ) wp_set_template_globals();
 function hub_render( $view ) {
 	global $post;
 	ob_start();
-	require EFC_PATH . 'templates/' . $view . '.php';
+	require EVENT_FEED_CALENDAR_PATH . 'templates/' . $view . '.php';
 	return ob_get_clean();
 }
 $post = get_post( $id );
@@ -106,26 +106,26 @@ $cache = wp_using_ext_object_cache( true );
 hub_post( 'rsvp', $guest );
 $confirm = token_for( 'attend' );
 $leave = token_for( 'leave' );
-hub_check( $confirm && $leave && ! EFC_Hub::guests( $id ), 'RSVP needs confirmation' );
+hub_check( $confirm && $leave && ! Event_Feed_Calendar_Hub::guests( $id ), 'RSVP needs confirmation' );
 $booking = $id . '_' . explode( '.', $confirm )[1];
 hub_check( get_option( 'efc_booking_ref_' . $booking ), 'pending RSVP tracked for external cache cleanup' );
 hub_post( 'attend', array( 'efc_code' => $confirm ) );
 hub_check( ! get_option( 'efc_booking_ref_' . $booking ), 'confirmed RSVP clears pending reference' );
 wp_using_ext_object_cache( $cache );
 hub_post( 'attend', array( 'efc_code' => $confirm ) );
-hub_check( count( EFC_Hub::guests( $id ) ) === 1, 'idempotent RSVP' );
+hub_check( count( Event_Feed_Calendar_Hub::guests( $id ) ) === 1, 'idempotent RSVP' );
 $post = get_post( $id );
 hub_check( false === strpos( hub_render( 'participate' ), $guest['efc_email'] ), 'guest address hidden after confirmation' );
 ob_start();
-EFC_Admin::render_meta_box( $post );
+Event_Feed_Calendar_Admin::render_meta_box( $post );
 hub_check( false === strpos( ob_get_clean(), $guest['efc_email'] ), 'guest list hidden from non-admins' );
 wp_set_current_user( get_users( array( 'role' => 'administrator', 'number' => 1 ) )[0]->ID );
 ob_start();
-EFC_Admin::render_meta_box( $post );
+Event_Feed_Calendar_Admin::render_meta_box( $post );
 hub_check( false !== strpos( ob_get_clean(), $guest['efc_email'] ), 'admin sees confirmed guest' );
 wp_set_current_user( 0 );
 hub_post( 'leave', array( 'efc_code' => $leave ) );
-hub_check( ! EFC_Hub::guests( $id ), 'private withdrawal' );
+hub_check( ! Event_Feed_Calendar_Hub::guests( $id ), 'private withdrawal' );
 foreach ( array( 'instant' => 'walk', 'weekly' => 'walk', 'other' => 'swim' ) as $person => $kind ) {
 	$_SERVER['REMOTE_ADDR'] = '192.0.2.' . count( $mail );
 	hub_post( 'signup', array( 'efc_email' => $person . '@example.test', 'kinds' => array( $kind ),
@@ -133,23 +133,23 @@ foreach ( array( 'instant' => 'walk', 'weekly' => 'walk', 'other' => 'swim' ) as
 	hub_post( 'confirm', array( 'efc_code' => token_for( 'confirm' ) ) );
 }
 $mail = array();
-EFC_Bulletins::tick();
-EFC_Bulletins::tick();
+Event_Feed_Calendar_Bulletins::tick();
+Event_Feed_Calendar_Bulletins::tick();
 hub_check( 1 === count( $mail ) && 'instant@example.test' === $mail[0]['to'] && token_for( 'unsubscribe' ), '24-hour reminder once for opted-in subscriber' );
 $mail = array();
-EFC_Bulletins::weekly();
+Event_Feed_Calendar_Bulletins::weekly();
 hub_check( 1 === count( $mail ) && 'weekly@example.test' === $mail[0]['to'] && token_for( 'unsubscribe' ), 'weekly digest respects activity type' );
-EFC_Bulletins::weekly();
+Event_Feed_Calendar_Bulletins::weekly();
 hub_check( 1 === count( $mail ), 'no duplicate digest' );
 $mail = array();
 wp_update_post( array( 'ID' => $id, 'post_title' => 'Evening walk' ) );
-EFC_Bulletins::changed( $id );
+Event_Feed_Calendar_Bulletins::changed( $id );
 hub_check( ! $mail, 'unchanged event silent' );
 wp_update_post( array( 'ID' => $id, 'post_title' => 'Evening walk updated' ) );
-EFC_Bulletins::changed( $id );
+Event_Feed_Calendar_Bulletins::changed( $id );
 hub_check( 1 === count( $mail ) && 'instant@example.test' === $mail[0]['to'], 'material change sent only to opted-in address' );
 wp_update_post( array( 'ID' => $id, 'post_status' => 'draft' ) );
-EFC_Bulletins::changed( $id );
+Event_Feed_Calendar_Bulletins::changed( $id );
 hub_check( 2 === count( $mail ) && token_for( 'unsubscribe' ), 'withdrawal notification' );
 $cache = wp_using_ext_object_cache( true );
 hub_post( 'rsvp', $guest );
@@ -168,11 +168,11 @@ hub_check( false !== strpos( $single, 'walk.jpg' ) && false === strpos( $single,
 $future = wp_insert_post( array( 'post_type' => 'ef_event', 'post_status' => 'publish', 'post_title' => 'New walk',
 	'meta_input' => array( '_ef_start_ts' => $start, '_ef_end_ts' => $start + 600 ) ) );
 $mail = array();
-EFC_Alerts::deliver( $future );
+Event_Feed_Calendar_Alerts::deliver( $future );
 hub_check( 1 === count( $mail ) && 'instant@example.test' === $mail[0]['to'], 'weekly and unrelated subscribers skipped on publication' );
 $mail = array();
 wp_update_post( array( 'ID' => $future, 'meta_input' => array( '_ef_start_ts' => time() - 60 ) ) );
-EFC_Bulletins::changed( $future );
+Event_Feed_Calendar_Bulletins::changed( $future );
 hub_check( 1 === count( $mail ), 'event moved earlier still sends change after revised start' );
 
 $feed = uniqid();
@@ -186,19 +186,19 @@ $calendar = static function ( $names, $revision, $partial = false ) use ( $feed 
 	return $ics . 'END:VCALENDAR';
 };
 $import = static function ( $names, $revision, $partial = false ) use ( $feed, $calendar, $settings ) {
-	return EFC_Importer::import_content( $calendar( $names, $revision, $partial ), $feed, '', $settings );
+	return Event_Feed_Calendar_Importer::import_content( $calendar( $names, $revision, $partial ), $feed, '', $settings );
 };
 $import( array( 'old', 'current', 'other' ), 1 );
-$ids = get_option( EFC_Importer::OPT_STATE )[ $feed ]['posts'];
+$ids = get_option( Event_Feed_Calendar_Importer::OPT_STATE )[ $feed ]['posts'];
 foreach ( $ids as $entry ) {
-	EFC_Alerts::deliver( $entry );
+	Event_Feed_Calendar_Alerts::deliver( $entry );
 	$by_name[ get_the_title( $entry ) ] = $entry;
 }
 $old_event = $by_name['Walk old'];
 $current = $by_name['Walk current'];
 $mail = array();
 foreach ( array( 2, 3 ) as $revision ) $import( array( 'other' ), $revision, true );
-EFC_Bulletins::changed( $current );
+Event_Feed_Calendar_Bulletins::changed( $current );
 hub_check( 'publish' === get_post_status( $current ) && ! $mail, 'partial feeds never withdraw or send false cancellations' );
 $import( array( 'other' ), 4 );
 $import( array( 'other' ), 4 );
@@ -207,15 +207,15 @@ $import( array( 'other', 'current' ), 5 );
 $import( array( 'other' ), 6 );
 hub_check( 'publish' === get_post_status( $current ), 'reappearance resets absence' );
 $import( array( 'other' ), 7 );
-EFC_Bulletins::changed( $current );
+Event_Feed_Calendar_Bulletins::changed( $current );
 hub_check( 'draft' === get_post_status( $current ) && 1 === count( $mail ), 'two distinct complete omissions cause one withdrawal notice' );
 hub_check( 'publish' === get_post_status( $old_event ), 'completed history survives repeated omissions' );
 $cancelled = str_replace( 'SUMMARY:Walk old', "STATUS:CANCELLED\nSUMMARY:Walk old", $calendar( array( 'old', 'other' ), 8 ) );
-EFC_Importer::import_content( $cancelled, $feed, '', $settings );
+Event_Feed_Calendar_Importer::import_content( $cancelled, $feed, '', $settings );
 hub_check( 'draft' === get_post_status( $old_event ), 'explicit cancellation of retained occurrence respected' );
 $hash = hash_hmac( 'sha256', 'instant@example.test', get_option( 'efc_alert_key' ) );
 delete_transient( 'efc_cooldown_' . $hash );
 hub_post( 'signup', array( 'efc_email' => 'instant@example.test', 'efc_preferences' => '1', 'frequency' => 'weekly' ) );
-hub_check( token_for( 'confirm' ) && 'instant' === get_option( EFC_Alerts::PREFIX . $hash )['prefs']['frequency'], 'pending preference change does not affect delivery' );
+hub_check( token_for( 'confirm' ) && 'instant' === get_option( Event_Feed_Calendar_Alerts::PREFIX . $hash )['prefs']['frequency'], 'pending preference change does not affect delivery' );
 hub_post( 'confirm', array( 'efc_code' => token_for( 'confirm' ) ) );
-hub_check( 'weekly' === get_option( EFC_Alerts::PREFIX . $hash )['prefs']['frequency'], 'verified preference change applies' );
+hub_check( 'weekly' === get_option( Event_Feed_Calendar_Alerts::PREFIX . $hash )['prefs']['frequency'], 'verified preference change applies' );

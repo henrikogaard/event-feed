@@ -18,8 +18,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'EFC_VERSION', '1.3.0' );
-define( 'EFC_PLUGIN_FILE', __FILE__ );
-define( 'EFC_PATH', plugin_dir_path( __FILE__ ) );
+define( 'EVENT_FEED_CALENDAR_VERSION', '1.3.0' );
+define( 'EVENT_FEED_CALENDAR_PLUGIN_FILE', __FILE__ );
+define( 'EVENT_FEED_CALENDAR_PATH', plugin_dir_path( __FILE__ ) );
 
-require_once EFC_PATH . 'includes/class-plugin.php';
+require_once EVENT_FEED_CALENDAR_PATH . 'includes/class-plugin.php';

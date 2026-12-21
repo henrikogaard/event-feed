@@ -7,7 +7,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-final class EFC_Shortcodes {
+final class Event_Feed_Calendar_Shortcodes {
 
 	public static function init() {
 		add_shortcode( 'event_calendar', array( __CLASS__, 'calendar' ) );
@@ -24,35 +24,35 @@ final class EFC_Shortcodes {
 	 * @return string
 	 */
 	public static function calendar( $atts ) {
-		EFC_Calendar::enqueue_styles();
+		Event_Feed_Calendar::enqueue_styles();
 		$atts = shortcode_atts( array(
 			'month' => '',
 			'cat'   => '',
 			'venue' => '',
 		), $atts, 'event_calendar' );
 
-		$ym = EFC_Calendar::query_text( 'efm', $atts['month'] );
+		$ym = Event_Feed_Calendar::query_text( 'efm', $atts['month'] );
 		if ( '' === $ym ) {
 			$ym = ( new DateTimeImmutable( 'now', wp_timezone() ) )->format( 'Y-m' );
 		}
 
 		$base = get_permalink();
 		if ( ! $base ) {
-			$base = get_post_type_archive_link( EFC_Post_Types::PTYPE );
+			$base = get_post_type_archive_link( Event_Feed_Calendar_Post_Types::PTYPE );
 		}
 
-		$day = EFC_Calendar::query_text( 'efday' );
-		if ( EFC_Calendar::day_range_ts( $day ) ) {
-			$data = EFC_Calendar::list_data( array(
+		$day = Event_Feed_Calendar::query_text( 'efday' );
+		if ( Event_Feed_Calendar::day_range_ts( $day ) ) {
+			$data = Event_Feed_Calendar::list_data( array(
 				'mode' => 'day', 'ymd' => $day, 'cat' => $atts['cat'], 'venue' => $atts['venue'],
-				'page' => absint( EFC_Calendar::query_text( 'efp', 1 ) ),
+				'page' => absint( Event_Feed_Calendar::query_text( 'efp', 1 ) ),
 			) );
 			ob_start();
-			EFC_Calendar::list_markup( $data );
+			Event_Feed_Calendar::list_markup( $data );
 			printf( '<a href="%s">%s</a>', esc_url( add_query_arg( 'efm', substr( $day, 0, 7 ), $base ) ), esc_html__( 'Back to calendar', 'event-feed-calendar' ) );
 			return ob_get_clean();
 		}
-		$data = EFC_Calendar::month_data( $ym, array(
+		$data = Event_Feed_Calendar::month_data( $ym, array(
 			'cat'      => $atts['cat'],
 			'venue'    => $atts['venue'],
 			'base_url' => $base,
@@ -62,7 +62,7 @@ final class EFC_Shortcodes {
 		}
 
 		ob_start();
-		EFC_Calendar::grid_markup( $data );
+		Event_Feed_Calendar::grid_markup( $data );
 		return ob_get_clean();
 	}
 
@@ -73,7 +73,7 @@ final class EFC_Shortcodes {
 	 * @return string
 	 */
 	public static function list( $atts, $content = null, $tag = 'event_list' ) {
-		EFC_Calendar::enqueue_styles();
+		Event_Feed_Calendar::enqueue_styles();
 		$atts = shortcode_atts( array(
 			'limit' => 10,
 			'days'  => 'eventlist' === $tag ? 365 : 60,
@@ -84,15 +84,15 @@ final class EFC_Shortcodes {
 
 		$base = get_permalink();
 		if ( ! $base ) {
-			$base = get_post_type_archive_link( EFC_Post_Types::PTYPE );
+			$base = get_post_type_archive_link( Event_Feed_Calendar_Post_Types::PTYPE );
 		}
 
-		$data = EFC_Calendar::list_data( array(
+		$data = Event_Feed_Calendar::list_data( array(
 			'mode'     => 'upcoming' === $atts['mode'] ? 'upcoming' : 'month',
 			'ym'       => ( new DateTimeImmutable( 'now', wp_timezone() ) )->format( 'Y-m' ),
 			'days'     => (int) $atts['days'],
 			'show_recent' => 'eventlist' === $tag,
-			'page'     => absint( EFC_Calendar::query_text( 'efp', 1 ) ),
+			'page'     => absint( Event_Feed_Calendar::query_text( 'efp', 1 ) ),
 			'per_page' => max( 1, (int) trim( $atts['limit'], '»«“”″' ) ),
 			'cat'      => $atts['cat'],
 			'venue'    => $atts['venue'],
@@ -100,7 +100,7 @@ final class EFC_Shortcodes {
 		) );
 
 		ob_start();
-		EFC_Calendar::list_markup( $data );
+		Event_Feed_Calendar::list_markup( $data );
 		return ob_get_clean();
 	}
 }

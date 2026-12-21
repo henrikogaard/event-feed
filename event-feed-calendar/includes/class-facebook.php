@@ -11,7 +11,7 @@
  * Pure PHP, no WordPress dependencies - unit tested from the CLI.
  */
 
-final class EFC_Facebook {
+final class Event_Feed_Calendar_Facebook {
 
 	/** Cap on scanned JSON chunks per page. */
 	const MAX_CHUNKS = 3000;
@@ -194,7 +194,7 @@ final class EFC_Facebook {
 		if ( isset( $ev['startTimestamp'] ) && is_numeric( $ev['startTimestamp'] ) ) {
 			$start = ( new DateTimeImmutable( '@' . (int) $ev['startTimestamp'] ) )->setTimezone( $tz );
 		} elseif ( ! empty( $ev['start_time'] ) ) {
-			$start = EFC_Dates::parse( (string) $ev['start_time'], $tz, $now );
+			$start = Event_Feed_Calendar_Dates::parse( (string) $ev['start_time'], $tz, $now );
 		}
 		if ( null === $start ) {
 			$warnings[] = 'Skipped Facebook event "' . $name . '": no usable start time.';
@@ -206,7 +206,7 @@ final class EFC_Facebook {
 		if ( isset( $ev['endTimestamp'] ) && is_numeric( $ev['endTimestamp'] ) ) {
 			$end = ( new DateTimeImmutable( '@' . (int) $ev['endTimestamp'] ) )->setTimezone( $tz );
 		} elseif ( ! empty( $ev['end_time'] ) ) {
-			$end = EFC_Dates::parse( (string) $ev['end_time'], $tz, $now );
+			$end = Event_Feed_Calendar_Dates::parse( (string) $ev['end_time'], $tz, $now );
 		}
 		if ( $all_day ) {
 			$start = $start->setTime( 0, 0, 0 );
