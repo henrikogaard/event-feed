@@ -9,13 +9,56 @@ final class Event_Feed_Calendar_Hub {
 			&& (int) get_post_meta( $id, '_ef_start_ts', true ) > time();
 	}
 
-	// The source can change the marker at any import. Recheck it on submission and confirmation.
+	// Keep the organizer link and the registration decision in sync, including on ICS imports.
+	public static function facebook_url( $id ) {
+		$source = get_post_meta( $id, '_ef_url', true ) . ' ' . get_post_field( 'post_content', $id, 'raw' )
+			. ' ' . get_post_field( 'post_excerpt', $id, 'raw' );
+		if ( preg_match( '~(?:https?:)?//(?:[\w-]+\.)*(?:facebook|fb)\.com/events/(?:[^/\s"\'<>]+/)?(\d+)\b~i', $source, $match ) ) {
+			return 'https://www.facebook.com/events/' . $match[1] . '/';
+		}
+		if ( preg_match( '~(?:https?:)?//(?:[\w-]+\.)*(facebook\.com/share/e/[\w-]+|fb\.me/e/[\w-]+)\b~i', $source, $match ) ) {
+			return 'https://' . $match[1] . '/';
+		}
+		$series = get_post_meta( $id, '_ef_series', true );
+		if ( preg_match( '/^fbev-(\d+)$/i', $series, $match ) || preg_match( '/^e(\d+)@facebook\.com$/i', $series, $match ) ) {
+			return 'https://www.facebook.com/events/' . $match[1] . '/';
+		}
+		return '';
+	}
+
+	public static function facebook_host( $url ) {
+		return preg_match( '/(?:^|\.)(?:facebook\.com|fb\.com|fb\.me)$/i', (string) wp_parse_url( $url, PHP_URL_HOST ) );
+	}
+
+	public static function is_facebook_event( $id ) {
+		if ( self::facebook_url( $id ) || self::facebook_host( get_post_meta( $id, '_ef_url', true ) )
+			|| preg_match( '/^fbev-|@facebook\.com$/i', get_post_meta( $id, '_ef_series', true ) ) ) return true;
+		// Some Facebook imports have no public event URL. Never display the private feed address.
+		$source = get_post_meta( $id, '_ef_feed', true );
+		if ( $source && 'manual' !== $source ) {
+			foreach ( Event_Feed_Calendar_Plugin::get_feeds( true ) as $feed ) {
+				if ( $source === $feed['id'] ) return 'fb' === $feed['type'] || self::facebook_host( $feed['url'] );
+			}
+		}
+		return false;
+	}
+
+	public static function can_enable_waitlist( $id ) {
+		// A manually uploaded ICS file also has a feed ID. Migrated events may have none.
+		foreach ( array( '_ef_feed', '_ef_key', '_ef_series', '_ef_migrated_from', '_ef_import_point' ) as $key ) {
+			if ( metadata_exists( 'post', $id, $key ) ) return false;
+		}
+		return 'ef_event' === get_post_type( $id ) && ! self::is_facebook_event( $id );
+	}
+
+	// Recheck availability on submission and confirmation, including links sent before an edit or import.
 	public static function registration_mode( $id ) {
 		$s = Event_Feed_Calendar_Plugin::settings();
-		if ( ! $s['email_alerts'] || $s['disable_rsvp'] || ! self::open( $id ) ) return '';
+		if ( ! $s['email_alerts'] || $s['disable_rsvp'] || ! self::open( $id ) || self::is_facebook_event( $id ) ) return '';
+		if ( '1' === get_post_meta( $id, '_efc_waitlist', true ) ) return self::can_enable_waitlist( $id ) ? 'waitlist' : '';
 		$title = get_post_field( 'post_title', $id, 'raw' );
 		return preg_match( '/(?:^|\s)FULLBOOKET[.!]?\s*$/iu', $title ) && ! preg_match( '/\bikke\s+FULLBOOKET[.!]?\s*$/iu', $title )
-			? 'waitlist' : 'rsvp';
+			? '' : 'rsvp';
 	}
 
 	// Older custom templates use this to offer a regular RSVP.
@@ -24,6 +67,7 @@ final class Event_Feed_Calendar_Hub {
 	}
 
 	public static function invite( $event, $id, $pending, $code, $waitlist = false ) {
+		if ( self::registration_mode( $event ) !== ( $waitlist ? 'waitlist' : 'rsvp' ) ) return false;
 		$key = $event . '_' . $id;
 		if ( get_option( 'efc_guest_' . $key ) || ( $waitlist && get_option( 'efc_waitlist_' . $key ) ) ) return true;
 		// Different keys keep waiting-list proofs separate from every existing attendance link.

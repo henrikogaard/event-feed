@@ -198,6 +198,17 @@ final class Event_Feed_Calendar_Admin {
 				<th><label for="efc_url"><?php esc_html_e( 'Event website', 'event-feed-calendar' ); ?></label></th>
 				<td><input type="url" id="efc_url" name="efc_url" value="<?php echo esc_attr( $url ); ?>" class="regular-text" /></td>
 			</tr>
+			<?php if ( current_user_can( 'edit_post', $post->ID ) && Event_Feed_Calendar_Hub::can_enable_waitlist( $post->ID ) ) : ?>
+				<tr>
+					<th scope="row"><label for="efc_waitlist"><?php esc_html_e( 'Waiting list', 'event-feed-calendar' ); ?></label></th>
+					<td>
+						<input type="hidden" name="efc_waitlist" value="0">
+						<label><input type="checkbox" id="efc_waitlist" name="efc_waitlist" value="1" <?php checked( '1', get_post_meta( $post->ID, '_efc_waitlist', true ) ); ?>>
+							<?php esc_html_e( 'Replace regular RSVPs with a waiting list for this event.', 'event-feed-calendar' ); ?></label>
+						<p class="description"><?php esc_html_e( 'FULLBOOKET at the end of the title closes regular RSVPs. Only this checkbox opens a waiting list. Nobody is promoted automatically.', 'event-feed-calendar' ); ?></p>
+					</td>
+				</tr>
+			<?php endif; ?>
 			<tr>
 				<th><label for="efc_point"><?php esc_html_e( 'Meeting point (latitude, longitude)', 'event-feed-calendar' ); ?></label></th>
 				<td><input id="efc_point" name="efc_point" value="<?php echo esc_attr( get_post_meta( $post->ID, '_efc_point', true ) ); ?>" placeholder="60.1234, 5.1234" class="regular-text"></td>
@@ -303,7 +314,12 @@ final class Event_Feed_Calendar_Admin {
 		update_post_meta( $post_id, '_ef_end_ts', $e->getTimestamp() );
 		update_post_meta( $post_id, '_ef_tz', $tzid );
 		update_post_meta( $post_id, '_ef_all_day', $allday ? '1' : '0' );
-		update_post_meta( $post_id, '_ef_url', $url );
+		if ( isset( $_POST['efc_url'] ) ) update_post_meta( $post_id, '_ef_url', $url );
+		// Use the saved URL so adding a Facebook link in this very edit takes precedence.
+		if ( isset( $_POST['efc_waitlist'] ) ) {
+			$enabled = '1' === sanitize_text_field( wp_unslash( $_POST['efc_waitlist'] ) ) && Event_Feed_Calendar_Hub::can_enable_waitlist( $post_id );
+			update_post_meta( $post_id, '_efc_waitlist', $enabled ? '1' : '0' );
+		}
 	}
 
 	/**
@@ -905,7 +921,7 @@ final class Event_Feed_Calendar_Admin {
 						<th scope="row"><?php esc_html_e( 'Email alerts', 'event-feed-calendar' ); ?></th>
 						<td>
 							<label><input type="checkbox" name="efc_disable_rsvp" value="1" <?php checked( $settings['disable_rsvp'] ); ?>> <?php esc_html_e( 'Disable RSVPs and waiting lists', 'event-feed-calendar' ); ?></label><br>
-							<p class="description"><?php esc_html_e( 'End the event title with FULLBOOKET to offer a waiting list. See both lists in the event editor. Nobody moves to the attendee list automatically.', 'event-feed-calendar' ); ?></p>
+							<p class="description"><?php esc_html_e( 'Enable a waiting list in the editor for an event created here. Imported and migrated events cannot use waiting lists. Facebook events use the organizer’s own registration.', 'event-feed-calendar' ); ?></p>
 							<label><input type="checkbox" id="efc_email_alerts" name="efc_email_alerts" value="1" <?php checked( (bool) $settings['email_alerts'] ); ?>>
 								<?php esc_html_e( 'Enable public signup and email delivery for new events', 'event-feed-calendar' ); ?></label>
 							<p class="description"><?php esc_html_e( 'Only confirmed subscribers receive alerts. Turning this off stops signups and delivery. Existing subscriptions are retained.', 'event-feed-calendar' ); ?></p>

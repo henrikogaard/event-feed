@@ -222,7 +222,35 @@ hub_check( token_for( 'confirm' ) && 'instant' === get_option( Event_Feed_Calend
 hub_post( 'confirm', array( 'efc_code' => token_for( 'confirm' ) ) );
 hub_check( 'weekly' === get_option( Event_Feed_Calendar_Alerts::PREFIX . $hash )['prefs']['frequency'], 'verified preference change applies' );
 
-// An import can close or reopen an event after a visitor saw the form or requested an email.
+// Only an explicit editor choice on an event created in this calendar can open a waiting list.
+$admin_id = get_users( array( 'role' => 'administrator', 'number' => 1 ) )[0]->ID;
+$editor = static function ( $id ) {
+	ob_start();
+	Event_Feed_Calendar_Admin::render_meta_box( get_post( $id ) );
+	return ob_get_clean();
+};
+$save_waitlist = static function ( $id, $value, $extra = array() ) use ( $start ) {
+	$_POST = $extra + array( '_efc_nonce' => wp_create_nonce( 'efc_event_details' ), 'efc_waitlist' => $value,
+		'efc_sd' => gmdate( 'Y-m-d', $start ), 'efc_st' => gmdate( 'H:i', $start ) );
+	Event_Feed_Calendar_Admin::save_meta_box( $id, get_post( $id ) );
+	$_POST = array();
+};
+wp_set_current_user( $admin_id );
+$imported = $by_name['Walk other'];
+hub_check( Event_Feed_Calendar_Hub::can_join( $imported ) && false === strpos( $editor( $imported ), 'name="efc_waitlist"' ),
+	'ordinary imported events retain RSVPs without a waiting list control' );
+$save_waitlist( $imported, '1' );
+hub_check( Event_Feed_Calendar_Hub::can_join( $imported ) && '1' !== get_post_meta( $imported, '_efc_waitlist', true ),
+	'a forced checkbox cannot opt an import in' );
+wp_update_post( array( 'ID' => $imported, 'post_title' => 'Walk other FULLBOOKET' ) );
+hub_check( '' === Event_Feed_Calendar_Hub::registration_mode( $imported ), 'full imported events cannot take local bookings' );
+foreach ( array( '_ef_feed' => 'manual', '_ef_migrated_from' => 12, '_ef_key' => 'legacy|abc' ) as $key => $value ) {
+	$external = wp_insert_post( array( 'post_type' => 'ef_event', 'post_title' => 'Trip FULLBOOKET', 'post_status' => 'publish',
+		'meta_input' => array( '_ef_start_ts' => $start, $key => $value, '_efc_waitlist' => '1' ) ) );
+	hub_check( '' === Event_Feed_Calendar_Hub::registration_mode( $external ) && ! Event_Feed_Calendar_Hub::can_enable_waitlist( $external ),
+		"$key prevents even a stored waiting list flag from taking effect" );
+}
+wp_set_current_user( 0 );
 $_SERVER['REMOTE_ADDR'] = '192.0.2.123';
 $trip = wp_insert_post( array( 'post_type' => 'ef_event', 'post_title' => 'Tur – ikke fullbooket', 'post_status' => 'publish',
 	'meta_input' => array( '_ef_start_ts' => $start, '_ef_end_ts' => $start + 3600,
@@ -239,6 +267,19 @@ hub_post( 'rsvp', array( 'event' => $trip, 'efc_email' => 'pending@example.test'
 $old_link = token_for( 'attend' );
 wp_update_post( array( 'ID' => $trip, 'post_title' => 'Tur FULLBOOKET' ) );
 $post = get_post( $trip );
+hub_check( '' === Event_Feed_Calendar_Hub::registration_mode( $trip ) && false === strpos( hub_render( 'participate' ), 'id="efc-rsvp"' ),
+	'FULLBOOKET alone closes registration without a waiting list' );
+$save_waitlist( $trip, '1' );
+hub_check( '' === Event_Feed_Calendar_Hub::registration_mode( $trip ), 'visitors cannot change availability' );
+wp_set_current_user( $admin_id );
+$box = $editor( $trip );
+hub_check( false !== strpos( $box, 'for="efc_waitlist">Venteliste' ) && ! preg_match( '/name="efc_waitlist" value="1"\s+checked/', $box ),
+	'local editor has an unchecked Venteliste option by default' );
+$save_waitlist( $trip, '1', array( '_efc_nonce' => 'invalid' ) );
+hub_check( '' === Event_Feed_Calendar_Hub::registration_mode( $trip ), 'saving a waiting list requires a valid editor nonce' );
+$save_waitlist( $trip, '1' );
+hub_check( preg_match( '/name="efc_waitlist" value="1"\s+checked/', $editor( $trip ) ), 'authorized waiting list opt-in persists' );
+wp_set_current_user( 0 );
 $single = hub_render( 'participate' );
 $archive = hub_render( 'archive' );
 hub_check( 'waitlist' === Event_Feed_Calendar_Hub::registration_mode( $trip ) && ! Event_Feed_Calendar_Hub::can_join( $trip )
@@ -299,6 +340,12 @@ hub_check( ! Event_Feed_Calendar_Hub::guests( $trip ) && 2 === count( Event_Feed
 hub_post( 'waitlist', array( 'event' => $trip, 'efc_email' => 'late@example.test' ) );
 $stale_wait = token_for( 'wait' );
 wp_update_post( array( 'ID' => $trip, 'post_title' => 'Tur' ) );
+hub_check( 'waitlist' === Event_Feed_Calendar_Hub::registration_mode( $trip ) && ! Event_Feed_Calendar_Hub::can_join( $trip ),
+	'an explicit waiting list replaces regular RSVPs even without a title marker' );
+wp_set_current_user( $admin_id );
+$save_waitlist( $trip, '0' );
+wp_set_current_user( 0 );
+hub_check( Event_Feed_Calendar_Hub::can_join( $trip ), 'clearing the checkbox on an open event restores ordinary RSVP' );
 hub_post( 'wait', array( 'efc_code' => $stale_wait ) );
 hub_post( 'attend', array( 'efc_code' => $stale_wait ) );
 hub_check( ! Event_Feed_Calendar_Hub::guests( $trip ) && 2 === count( Event_Feed_Calendar_Hub::guests( $trip, true ) ), 'reopening neither promotes nor accepts stale waiting confirmations' );
@@ -314,12 +361,81 @@ hub_post( 'rsvp', $second );
 hub_post( 'attend', array( 'efc_code' => token_for( 'attend' ) ) );
 hub_check( ! Event_Feed_Calendar_Hub::guests( $trip, true ) && array( $second['efc_email'] ) === Event_Feed_Calendar_Hub::guests( $trip ), 'only a fresh explicit RSVP replaces a waiting entry' );
 wp_update_post( array( 'ID' => $trip, 'post_title' => 'Tur fullbooket!' ) );
+hub_check( '' === Event_Feed_Calendar_Hub::registration_mode( $trip ), 'case and punctuation variations also close regular RSVPs' );
+wp_set_current_user( $admin_id );
+$save_waitlist( $trip, '1' );
+wp_set_current_user( 0 );
 hub_post( 'waitlist', array( 'event' => $trip, 'efc_email' => 'cleanup@example.test' ) );
 hub_post( 'wait', array( 'efc_code' => token_for( 'wait' ) ) );
-hub_check( 1 === count( Event_Feed_Calendar_Hub::guests( $trip, true ) ), 'case and punctuation variations work' );
+hub_check( 1 === count( Event_Feed_Calendar_Hub::guests( $trip, true ) ), 'an authorized editor can reopen the waiting list' );
 update_post_meta( $trip, '_ef_end_ts', time() - 31 * DAY_IN_SECONDS );
 Event_Feed_Calendar_Hub::cleanup();
 hub_check( ! Event_Feed_Calendar_Hub::guests( $trip ) && ! Event_Feed_Calendar_Hub::guests( $trip, true ), 'scheduled privacy cleanup removes both lists' );
+
+// A Facebook event link takes precedence over a stored setting and any old signup emails.
+$_SERVER['REMOTE_ADDR'] = '192.0.2.126';
+$facebook = wp_insert_post( array( 'post_type' => 'ef_event', 'post_title' => 'External event', 'post_status' => 'publish',
+	'post_content' => 'News in https://www.facebook.com/groups/example/', 'meta_input' => array( '_ef_start_ts' => $start ) ) );
+hub_check( Event_Feed_Calendar_Hub::can_join( $facebook ) && Event_Feed_Calendar_Hub::can_enable_waitlist( $facebook ),
+	'a Facebook group in the description is not an event link' );
+hub_post( 'rsvp', array( 'event' => $facebook, 'efc_email' => 'old-attendee@example.test' ) );
+$leave_guest = token_for( 'leave' );
+hub_post( 'attend', array( 'efc_code' => token_for( 'attend' ) ) );
+hub_post( 'rsvp', array( 'event' => $facebook, 'efc_email' => 'pending-attendee@example.test' ) );
+$pending_guest = token_for( 'attend' );
+wp_set_current_user( $admin_id );
+$save_waitlist( $facebook, '1' );
+wp_set_current_user( 0 );
+hub_post( 'waitlist', array( 'event' => $facebook, 'efc_email' => 'old-waiter@example.test' ) );
+$leave_waiter = token_for( 'unwait' );
+hub_post( 'wait', array( 'efc_code' => token_for( 'wait' ) ) );
+hub_post( 'waitlist', array( 'event' => $facebook, 'efc_email' => 'pending-waiter@example.test' ) );
+$pending_waiter = token_for( 'wait' );
+hub_check( $leave_guest && $leave_waiter && $pending_guest && $pending_waiter, 'both types of legacy links prepared' );
+wp_set_current_user( $admin_id );
+$save_waitlist( $facebook, '1', array( 'efc_url' => 'https://m.facebook.com/events/venue/12345/?ref=example' ) );
+hub_check( '1' !== get_post_meta( $facebook, '_efc_waitlist', true ) && false === strpos( $editor( $facebook ), 'name="efc_waitlist"' ),
+	'adding a Facebook URL in the same edit prevents opt-in and hides the control' );
+wp_set_current_user( 0 );
+$post = get_post( $facebook );
+$single = hub_render( 'participate' );
+$archive = hub_render( 'archive' );
+hub_check( '' === Event_Feed_Calendar_Hub::registration_mode( $facebook ) && false === strpos( $single, 'id="efc-rsvp"' )
+	&& false !== strpos( $single, 'Kontakt arrangøren for påmelding.' ) && false !== strpos( $archive, 'https://www.facebook.com/events/12345/' )
+	&& false === strpos( $archive, get_permalink( $facebook ) . '#efc-rsvp' ), 'Facebook directs visitors to the organizer in place of local forms' );
+$mail = array();
+foreach ( array( 'rsvp', 'waitlist' ) as $mode ) {
+	$result = hub_post( $mode, array( 'event' => $facebook, 'efc_email' => 'stale-form@example.test' ) );
+	hub_check( false !== strpos( $result, 'efc_alert=invalid' ) && ! $mail, "Facebook rejects stale $mode forms before sending email" );
+}
+hub_post( 'attend', array( 'efc_code' => $pending_guest ) );
+hub_post( 'wait', array( 'efc_code' => $pending_waiter ) );
+hub_check( array( 'old-attendee@example.test' ) === Event_Feed_Calendar_Hub::guests( $facebook )
+	&& array( 'old-waiter@example.test' ) === Event_Feed_Calendar_Hub::guests( $facebook, true ), 'Facebook preserves existing records but rejects outstanding confirmations' );
+hub_post( 'leave', array( 'efc_code' => $leave_guest ) );
+hub_post( 'unwait', array( 'efc_code' => $leave_waiter ) );
+hub_check( ! Event_Feed_Calendar_Hub::guests( $facebook ) && ! Event_Feed_Calendar_Hub::guests( $facebook, true ) && ! $mail,
+	'old Facebook withdrawals work without promotions or mail' );
+update_post_meta( $facebook, '_ef_url', 'https://club.example.test/' );
+update_post_meta( $facebook, '_efc_waitlist', '1' );
+foreach ( array( 'https://www.facebook.com/events/12345/', 'https://facebook.com/share/e/Abc123/', 'https://fb.me/e/Abc123' ) as $link ) {
+	wp_update_post( array( 'ID' => $facebook, 'post_title' => 'Full trip FULLBOOKET', 'post_content' => '<a href="' . $link . '">Organizer</a>' ) );
+	hub_check( '' === Event_Feed_Calendar_Hub::registration_mode( $facebook ) && Event_Feed_Calendar_Hub::facebook_url( $facebook ),
+		"Facebook event link overrides stored opt-in: $link" );
+}
+wp_update_post( array( 'ID' => $facebook, 'post_title' => 'Imported event', 'post_content' => '' ) );
+update_post_meta( $facebook, '_efc_waitlist', '0' );
+update_post_meta( $facebook, '_ef_series', 'fbev-12345' );
+hub_check( ! Event_Feed_Calendar_Hub::can_join( $facebook ) && 'https://www.facebook.com/events/12345/' === Event_Feed_Calendar_Hub::facebook_url( $facebook ),
+	'Facebook import without an event URL is recognized by its source ID' );
+update_post_meta( $facebook, '_ef_series', 'e12345@facebook.com' );
+hub_check( ! Event_Feed_Calendar_Hub::can_join( $facebook ), 'Facebook calendar UIDs disable regular registration' );
+$settings['feeds_raw'] = 'fb https://www.facebook.com/example';
+update_option( Event_Feed_Calendar_Plugin::OPT_SETTINGS, $settings );
+update_post_meta( $facebook, '_ef_series', 'other' );
+update_post_meta( $facebook, '_ef_feed', Event_Feed_Calendar_Plugin::get_feeds( true )[0]['id'] );
+hub_check( ! Event_Feed_Calendar_Hub::can_join( $facebook ) && ! Event_Feed_Calendar_Hub::facebook_url( $facebook ),
+	'a Facebook feed blocks local signup without exposing its private source URL' );
 Event_Feed_Calendar_Alerts::uninstall();
 $stale_key = 'wait_' . $trip . '_' . explode( '.', $stale_wait )[1];
 hub_check( ! get_option( 'efc_booking_ref_' . $stale_key ) && ! get_transient( 'efc_booking_' . $stale_key ), 'uninstall forgets outstanding waiting confirmations in external caches' );
