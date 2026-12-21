@@ -4,7 +4,7 @@ Tags: events, calendar, ics, rsvp, subscriptions
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.0
+Stable tag: 1.3.1
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -61,7 +61,7 @@ The default action moves the event to draft. You can choose to trash it or leave
 
 = How do visitors confirm or cancel? =
 
-Enable email alerts under **Feeds & Import** to offer signups and RSVPs. You can disable RSVPs separately. Visitors follow an email link and press a button within 24 hours to confirm. RSVPs close at the event start. Each alert includes an unsubscribe link. Attendees can withdraw using their original RSVP email. These actions require JavaScript.
+Enable email alerts under **Feeds & Import** to offer signups and RSVPs. You can disable RSVPs and waiting lists together. Visitors follow an email link and press a button within 24 hours to confirm. Both lists close at the event start. Each alert includes an unsubscribe link. Attendees can withdraw using their original RSVP email. These actions require JavaScript.
 
 = Can I migrate from The Events Calendar? =
 
@@ -114,11 +114,18 @@ Email alerts are off by default. WordPress uses your site's mail service to send
 
 Administrators can manage and export subscribers under **Events > Subscribers**. WordPress keeps confirmed addresses, preferences and confirmation times until unsubscribe or administrator removal, even if alerts are turned off. To limit requests, the plugin keeps hashed IP addresses for 15 minutes and hashed email addresses for up to 24 hours.
 
-Administrators can see attendees in the event editor. Withdrawing an RSVP removes the record. Hourly cleanup removes remaining RSVPs after event deletion or 30 days after the event ends.
+Deactivation stops scheduled tasks and keeps data. Deleting the plugin removes settings, import logs, subscriptions, attendance records, waiting lists and notification history. Events, their metadata, categories, venues, organizers and copied images remain on the site.
 
-Deactivation stops scheduled tasks and keeps data. Deleting the plugin removes settings, import logs, subscriptions, attendance records and notification history. Events, their metadata, categories, venues, organizers and copied images remain on the site.
+== Waiting lists ==
+
+With email alerts and RSVPs enabled, put FULLBOOKET at the end of the event title. New visitors can confirm a place on the waiting list by email. Existing attendees keep their places and withdrawal links. Removing the marker reopens regular RSVPs and never promotes anyone automatically. A new confirmed RSVP replaces that person's waiting list entry.
+
+Only administrators see the two lists in the event editor. The waiting list follows confirmation order. People can leave either list using their original email. Scheduled cleanup removes both lists after event deletion or 30 days after the event ends.
 
 == Changelog ==
+
+= 1.3.1 =
+* Adds waiting lists for events marked FULLBOOKET. Existing attendees keep their places and withdrawal links.
 
 = 1.3.0 =
 * Introduces the ICS-only WordPress.org package with list and month views, calendar subscriptions, optional email alerts and RSVPs.
@@ -127,5 +134,5 @@ Deactivation stops scheduled tasks and keeps data. Deleting the plugin removes s
 
 == Upgrade Notice ==
 
-= 1.3.0 =
+= 1.3.1 =
 Back up your site before switching. This package imports ICS only. Existing settings and events remain in place, but Facebook and website sources stop updating. Clear cached calendar pages after upgrading.

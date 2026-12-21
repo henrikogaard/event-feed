@@ -221,3 +221,106 @@ hub_post( 'signup', array( 'efc_email' => 'instant@example.test', 'efc_preferenc
 hub_check( token_for( 'confirm' ) && 'instant' === get_option( Event_Feed_Calendar_Alerts::PREFIX . $hash )['prefs']['frequency'], 'pending preference change does not affect delivery' );
 hub_post( 'confirm', array( 'efc_code' => token_for( 'confirm' ) ) );
 hub_check( 'weekly' === get_option( Event_Feed_Calendar_Alerts::PREFIX . $hash )['prefs']['frequency'], 'verified preference change applies' );
+
+// An import can close or reopen an event after a visitor saw the form or requested an email.
+$_SERVER['REMOTE_ADDR'] = '192.0.2.123';
+$trip = wp_insert_post( array( 'post_type' => 'ef_event', 'post_title' => 'Tur – ikke fullbooket', 'post_status' => 'publish',
+	'meta_input' => array( '_ef_start_ts' => $start, '_ef_end_ts' => $start + 3600,
+		'_ef_start_local' => gmdate( 'Y-m-d H:i:s', $start ), '_ef_end_local' => gmdate( 'Y-m-d H:i:s', $start + 3600 ) ),
+) );
+$attendee = array( 'event' => $trip, 'efc_email' => 'attendee@example.test' );
+$first = array( 'event' => $trip, 'efc_email' => 'first@example.test' );
+$second = array( 'event' => $trip, 'efc_email' => 'second@example.test' );
+hub_check( Event_Feed_Calendar_Hub::can_join( $trip ), 'a negated marker keeps ordinary RSVP open' );
+hub_post( 'rsvp', $attendee );
+$withdraw = token_for( 'leave' );
+hub_post( 'attend', array( 'efc_code' => token_for( 'attend' ) ) );
+hub_post( 'rsvp', array( 'event' => $trip, 'efc_email' => 'pending@example.test' ) );
+$old_link = token_for( 'attend' );
+wp_update_post( array( 'ID' => $trip, 'post_title' => 'Tur FULLBOOKET' ) );
+$post = get_post( $trip );
+$single = hub_render( 'participate' );
+$archive = hub_render( 'archive' );
+hub_check( 'waitlist' === Event_Feed_Calendar_Hub::registration_mode( $trip ) && ! Event_Feed_Calendar_Hub::can_join( $trip )
+	&& false !== strpos( $archive, 'Sett deg på venteliste' ) && false !== strpos( $single, 'Du får ikke reservert plass' )
+	&& false !== strpos( $single, 'name="efc_mode" value="waitlist"' ) && false === strpos( $single, 'value="rsvp"' ), 'full list and single offer only the waiting list' );
+hub_check( false !== strpos( $archive, 'data-wait="Bekreft at du vil stå på ventelisten"' )
+	&& false !== strpos( $archive, 'data-unwait="Fjern meg fra ventelisten"' ), 'mail links have separate confirmation and withdrawal buttons' );
+$mail = array();
+hub_post( 'attend', array( 'efc_code' => $old_link ) );
+hub_post( 'rsvp', $first );
+hub_post( 'waitlist', $first + array( '_efc_signup' => 'bad' ) );
+hub_post( 'waitlist', $first + array( 'efc_website' => 'bot' ) );
+hub_post( 'waitlist', $attendee );
+hub_check( ! $mail && array( $attendee['efc_email'] ) === Event_Feed_Calendar_Hub::guests( $trip )
+	&& ! Event_Feed_Calendar_Hub::guests( $trip, true ), 'stale attendance links, forged requests, bots and existing attendees cannot join a full event' );
+$result = hub_post( 'waitlist', $first );
+$join = token_for( 'wait' );
+$withdraw_first = token_for( 'unwait' );
+hub_check( $join && $withdraw_first && false !== strpos( $result, 'efc_alert=waitrequested' ) && ! token_for( 'attend' )
+	&& false !== strpos( end( $mail )['subject'], 'Bekreft at du vil stå på ventelisten' )
+	&& false !== strpos( end( $mail )['message'], 'Du får ikke reservert plass' ) && ! Event_Feed_Calendar_Hub::guests( $trip, true ), 'waiting list requires its own email confirmation and withdrawal links' );
+$key = $trip . '_' . explode( '.', $join )[1];
+hub_check( get_option( 'efc_booking_ref_wait_' . $key ), 'waiting list requests tracked with external caching' );
+$settings['disable_rsvp'] = true;
+update_option( Event_Feed_Calendar_Plugin::OPT_SETTINGS, $settings );
+hub_post( 'wait', array( 'efc_code' => $join ) );
+hub_check( ! Event_Feed_Calendar_Hub::registration_mode( $trip ) && ! Event_Feed_Calendar_Hub::guests( $trip, true ), 'disabling RSVPs also disables waiting confirmations' );
+$settings['disable_rsvp'] = false;
+update_option( Event_Feed_Calendar_Plugin::OPT_SETTINGS, $settings );
+hub_post( 'attend', array( 'efc_code' => $join ) );
+hub_check( ! Event_Feed_Calendar_Hub::guests( $trip, true ) && 1 === count( Event_Feed_Calendar_Hub::guests( $trip ) ), 'waiting link cannot confirm attendance' );
+$result = hub_post( 'wait', array( 'efc_code' => $join ) );
+hub_post( 'wait', array( 'efc_code' => $join ) );
+hub_check( false !== strpos( $result, 'efc_alert=waitlisted' ) && ! get_option( 'efc_booking_ref_wait_' . $key )
+	&& array( $first['efc_email'] ) === Event_Feed_Calendar_Hub::guests( $trip, true )
+	&& ! get_option( Event_Feed_Calendar_Alerts::PREFIX . explode( '.', $join )[1] ), 'one confirmed waiting entry, no email subscription' );
+$_GET['efc_alert'] = 'waitlisted';
+hub_check( false !== strpos( hub_render( 'alerts' ), 'Du har ikke fått plass på aktiviteten.' ), 'confirmation explicitly states no place is reserved' );
+unset( $_GET['efc_alert'] );
+$_SERVER['REMOTE_ADDR'] = '192.0.2.124';
+hub_post( 'waitlist', $second );
+$join_second = token_for( 'wait' );
+hub_post( 'wait', array( 'efc_code' => $join_second ) );
+hub_check( array( $first['efc_email'], $second['efc_email'] ) === Event_Feed_Calendar_Hub::guests( $trip, true ), 'waiting list follows confirmation order' );
+ob_start();
+Event_Feed_Calendar_Admin::render_meta_box( $post );
+$public = ob_get_clean() . hub_render( 'participate' ) . hub_render( 'archive' );
+hub_check( false === strpos( $public, $first['efc_email'] ) && false === strpos( $public, $attendee['efc_email'] ), 'participant lists are private' );
+wp_set_current_user( get_users( array( 'role' => 'administrator', 'number' => 1 ) )[0]->ID );
+ob_start();
+Event_Feed_Calendar_Admin::render_meta_box( $post );
+$admin = ob_get_clean();
+wp_set_current_user( 0 );
+hub_check( false !== strpos( $admin, 'Venteliste (2)' ) && false !== strpos( $admin, 'Bekreftede deltakere (1)' )
+	&& false !== strpos( $admin, $first['efc_email'] ), 'administrator sees distinct lists and counts' );
+hub_post( 'leave', array( 'efc_code' => $withdraw ) );
+hub_check( ! Event_Feed_Calendar_Hub::guests( $trip ) && 2 === count( Event_Feed_Calendar_Hub::guests( $trip, true ) ), 'old RSVP withdrawal remains valid without automatically filling the vacancy' );
+hub_post( 'waitlist', array( 'event' => $trip, 'efc_email' => 'late@example.test' ) );
+$stale_wait = token_for( 'wait' );
+wp_update_post( array( 'ID' => $trip, 'post_title' => 'Tur' ) );
+hub_post( 'wait', array( 'efc_code' => $stale_wait ) );
+hub_post( 'attend', array( 'efc_code' => $stale_wait ) );
+hub_check( ! Event_Feed_Calendar_Hub::guests( $trip ) && 2 === count( Event_Feed_Calendar_Hub::guests( $trip, true ) ), 'reopening neither promotes nor accepts stale waiting confirmations' );
+$settings['disable_rsvp'] = true;
+update_option( Event_Feed_Calendar_Plugin::OPT_SETTINGS, $settings );
+$result = hub_post( 'unwait', array( 'efc_code' => $withdraw_first ) );
+hub_check( ! Event_Feed_Calendar_Hub::registration_mode( $trip ) && false !== strpos( $result, 'efc_alert=unwaited' )
+	&& array( $second['efc_email'] ) === Event_Feed_Calendar_Hub::guests( $trip, true ), 'withdrawal works after reopening and disabling signups' );
+$settings['disable_rsvp'] = false;
+update_option( Event_Feed_Calendar_Plugin::OPT_SETTINGS, $settings );
+delete_transient( 'efc_cooldown_' . explode( '.', $join_second )[1] . '_' . $trip );
+hub_post( 'rsvp', $second );
+hub_post( 'attend', array( 'efc_code' => token_for( 'attend' ) ) );
+hub_check( ! Event_Feed_Calendar_Hub::guests( $trip, true ) && array( $second['efc_email'] ) === Event_Feed_Calendar_Hub::guests( $trip ), 'only a fresh explicit RSVP replaces a waiting entry' );
+wp_update_post( array( 'ID' => $trip, 'post_title' => 'Tur fullbooket!' ) );
+hub_post( 'waitlist', array( 'event' => $trip, 'efc_email' => 'cleanup@example.test' ) );
+hub_post( 'wait', array( 'efc_code' => token_for( 'wait' ) ) );
+hub_check( 1 === count( Event_Feed_Calendar_Hub::guests( $trip, true ) ), 'case and punctuation variations work' );
+update_post_meta( $trip, '_ef_end_ts', time() - 31 * DAY_IN_SECONDS );
+Event_Feed_Calendar_Hub::cleanup();
+hub_check( ! Event_Feed_Calendar_Hub::guests( $trip ) && ! Event_Feed_Calendar_Hub::guests( $trip, true ), 'scheduled privacy cleanup removes both lists' );
+Event_Feed_Calendar_Alerts::uninstall();
+$stale_key = 'wait_' . $trip . '_' . explode( '.', $stale_wait )[1];
+hub_check( ! get_option( 'efc_booking_ref_' . $stale_key ) && ! get_transient( 'efc_booking_' . $stale_key ), 'uninstall forgets outstanding waiting confirmations in external caches' );
+wp_using_ext_object_cache( $cache );

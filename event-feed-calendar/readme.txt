@@ -3,7 +3,7 @@ Tags: calendar, events, ical, import, facebook
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.0
+Stable tag: 1.3.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -51,7 +51,16 @@ Yes. Keep The Events Calendar active while copying events under Events → Feeds
 = What happens when an event is deleted from the source? =
 By default the imported event becomes a draft (so nothing is lost silently). You can switch that to trash or "leave untouched" in the settings.
 
+= How can I offer a waiting list? =
+
+With email alerts and RSVPs enabled, put FULLBOOKET at the end of the event title. New visitors can confirm a place on the waiting list by email. Existing attendees keep their places and withdrawal links. Removing the marker reopens regular RSVPs and never promotes anyone automatically. A new confirmed RSVP replaces that person's waiting list entry.
+
+Only administrators see the two lists in the event editor. The waiting list follows confirmation order. People can leave either list using their original email. Scheduled cleanup removes both lists after event deletion or 30 days after the event ends.
+
 == Changelog ==
+
+= 1.3.1 =
+* Adds waiting lists for events marked FULLBOOKET. Existing attendees keep their places and withdrawal links.
 
 = 1.3.0 =
 * Adds calendar subscriptions, attendance confirmations, optional email alerts, galleries, search and recurring activity notices.

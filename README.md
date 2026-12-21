@@ -33,7 +33,7 @@ ZIP for your setup and activate it.
   during migration and start with an unused archive slug. Both editions
   require WordPress 6.0+ and PHP 7.4+.
 
-### Upgrading Calendar to 1.3.0
+### Upgrading Calendar to 1.3.1
 
 Back up the site. Both editions use the same plugin folder. Use **Replace
 current with uploaded** to switch in place. Deleting the plugin through
@@ -234,7 +234,15 @@ and add `define( 'DISABLE_WP_CRON', true );` in `wp-config.php` if you like.
   original email to withdraw. RSVPs are independent of alert subscriptions
   and Facebook. Administrators see confirmed addresses in the event editor.
   The hourly job removes them 30 days after the event ends or after deletion.
-  Disable attendance confirmations separately in settings if desired.
+  Disable attendance confirmations and waiting lists together in settings.
+- End an event title with **FULLBOOKET** to offer a waiting list. Confirmation
+  adds the visitor to the waiting list only. Administrators see separate
+  counts and addresses in the event editor, in confirmation order. The same
+  privacy, expiry and withdrawal rules cover both lists. Existing attendees
+  and their withdrawal links stay valid. Removing the marker reopens RSVPs
+  without promoting anyone. A confirmed new RSVP replaces that visitor's
+  waiting list entry. Old confirmation links only work for the signup type
+  currently offered.
 - Set the meeting point as decimal latitude and longitude in the event editor
   to override imported ICS GEO. The map covers upcoming locations on the
   current list page. Opening it loads tiles from [OpenStreetMap](https://www.openstreetmap.org/copyright).

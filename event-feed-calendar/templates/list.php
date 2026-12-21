@@ -44,7 +44,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 							<?php if ( $event_feed_calendar_row['excerpt'] ) : ?><div class="efc-row-excerpt"><?php echo esc_html( wp_trim_words( $event_feed_calendar_row['excerpt'], 30 ) ); ?></div><?php endif; ?>
 							<div class="efc-links">
 								<a href="<?php echo esc_url( $event_feed_calendar_row['url'] ); ?>"><?php esc_html_e( 'Event details', 'event-feed-calendar' ); ?></a>
-								<?php if ( Event_Feed_Calendar_Hub::can_join( $event_feed_calendar_row['id'] ) ) : ?><a href="<?php echo esc_url( $event_feed_calendar_row['url'] . '#efc-rsvp' ); ?>"><?php esc_html_e( 'RSVP', 'event-feed-calendar' ); ?></a><?php endif; ?>
+								<?php $event_feed_calendar_mode = Event_Feed_Calendar_Hub::registration_mode( $event_feed_calendar_row['id'] ); ?>
+								<?php if ( $event_feed_calendar_mode ) : ?>
+									<a href="<?php echo esc_url( $event_feed_calendar_row['url'] . '#efc-rsvp' ); ?>"><?php
+										echo 'waitlist' === $event_feed_calendar_mode ? esc_html__( 'Join the waiting list', 'event-feed-calendar' ) : esc_html__( 'RSVP', 'event-feed-calendar' );
+									?></a>
+								<?php endif; ?>
 							</div>
 							<?php self::event_links( $event_feed_calendar_row['links'] ); ?>
 						</div>
