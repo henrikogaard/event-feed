@@ -4,11 +4,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-final class EFC_Alerts {
+final class Event_Feed_Calendar_Alerts {
 	const PREFIX = 'efc_subscriber_';
 	const HOOK = 'efc_notify';
 
 	public static function init() {
+		add_action( 'admin_init', array( __CLASS__, 'privacy_policy' ) );
 		add_action( 'admin_post_efc_alerts', array( __CLASS__, 'handle' ) );
 		add_action( 'admin_post_efc_test_alert', array( __CLASS__, 'test_alert' ) );
 		add_action( 'admin_post_nopriv_efc_alerts', array( __CLASS__, 'handle' ) );
@@ -16,18 +17,36 @@ final class EFC_Alerts {
 		add_action( self::HOOK, array( __CLASS__, 'deliver' ) );
 	}
 
+	public static function privacy_policy() {
+		if ( ! function_exists( 'wp_add_privacy_policy_content' ) ) return;
+		$content = array(
+			'<p class="privacy-policy-tutorial">' . __( 'Keep the paragraphs that apply to your calendar. Add details of your event sources and email provider.', 'event-feed-calendar' ) . '</p>',
+			__( 'Events we import may include organizer names, email addresses, photos and venue details. These may appear on public event pages or in calendar feeds. Contact us to request a correction or removal.', 'event-feed-calendar' ),
+			__( 'We use your email address to confirm event alerts and RSVPs through our email provider. Unconfirmed requests expire after 24 hours. To limit abuse, we count requests using a hash of your IP address for 15 minutes and a hash of your email address for up to 24 hours.', 'event-feed-calendar' ),
+			__( 'We store your confirmed email address, confirmation date and alert preferences until you unsubscribe or an administrator removes your subscription. Site administrators can export the subscriber list. Each alert contains an unsubscribe link.', 'event-feed-calendar' ),
+			__( 'An RSVP is separate from email alerts. Site administrators can see your email address on the guest list. Use the link in your confirmation email to withdraw. Scheduled cleanup removes remaining RSVPs 30 days after the event.', 'event-feed-calendar' ),
+			__( 'When an event uses a cover image from another website, your browser requests the image from that website. The image host receives your IP address and may receive the referring site.', 'event-feed-calendar' ),
+			__( 'Opening the event map requests map tiles from OpenStreetMap. Your browser sends your IP address and the map area and may send the referring site. Directions, calendar and sharing links pass the selected venue, calendar or event link to the service you choose.', 'event-feed-calendar' ),
+			__( 'For forecasts, our server sends event coordinates and our site URL to MET Norway. For local tides, it also sends the event date range, coordinates and our site URL to Kartverket.', 'event-feed-calendar' ),
+		);
+		wp_add_privacy_policy_content( 'Event Feed Calendar', wp_kses_post( wpautop( implode( "\n\n", $content ), false ) ) );
+	}
+
 	public static function uninstall() {
 		global $wpdb;
 		wp_unschedule_hook( self::HOOK );
 		delete_option( 'efc_alert_key' );
 		delete_option( 'efc_digest_week' );
-		foreach ( array( self::PREFIX, 'efc_history_', 'efc_guest_', 'efc_broadcast_', '_transient_efc_before_', '_transient_efc_booking_', '_transient_efc_conditions_', 'efc_pending_ref_', '_transient_efc_pending_', '_transient_efc_cooldown_', '_transient_efc_daily_', '_transient_efc_rate_' ) as $prefix ) {
+		delete_post_meta_by_key( '_efc_delivery' );
+		foreach ( array( self::PREFIX, 'efc_history_', 'efc_guest_', 'efc_broadcast_', '_transient_efc_before_', 'efc_booking_ref_', '_transient_efc_booking_', '_transient_efc_conditions_', 'efc_pending_ref_', '_transient_efc_pending_', '_transient_efc_cooldown_', '_transient_efc_daily_', '_transient_efc_rate_' ) as $prefix ) {
 			$names = $wpdb->get_col( $wpdb->prepare(
 				"SELECT option_name FROM $wpdb->options WHERE option_name LIKE %s", $wpdb->esc_like( $prefix ) . '%'
 			) );
 			foreach ( $names as $name ) {
 				if ( 'efc_pending_ref_' === $prefix ) {
 					self::forget_pending( substr( $name, strlen( $prefix ) ) );
+				} elseif ( 'efc_booking_ref_' === $prefix ) {
+					Event_Feed_Calendar_Hub::forget_booking( substr( $name, strlen( $prefix ) ) );
 				} elseif ( 0 === strpos( $prefix, 'efc_' ) ) {
 					delete_option( $name );
 				} else {
@@ -38,21 +57,22 @@ final class EFC_Alerts {
 	}
 
 	private static function generation() {
-		return EFC_Plugin::settings()['email_alerts'];
+		return Event_Feed_Calendar_Plugin::settings()['email_alerts'];
 	}
 
 	public static function handle() {
-		$mode = sanitize_key( $_POST['efc_mode'] ?? '' );
-		$code = is_string( $_POST['efc_code'] ?? null ) ? $_POST['efc_code'] : '';
+		// Signup forms use a nonce. Email actions use their own proofs and work after sign-out.
+		$signup = isset( $_POST['_efc_signup'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['_efc_signup'] ) ), 'efc_signup' );
+		$mode = sanitize_key( wp_unslash( $_POST['efc_mode'] ?? '' ) );
+		$code = sanitize_text_field( wp_unslash( $_POST['efc_code'] ?? '' ) );
 		$result = 'invalid';
-		if ( 'POST' === ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) {
+		if ( 'POST' === sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ?? '' ) ) ) {
 			if ( in_array( $mode, array( 'attend', 'leave' ), true ) ) {
-				$result = EFC_Hub::respond( $mode, $code );
+				$result = Event_Feed_Calendar_Hub::respond( $mode, $code );
 			} elseif ( 'unsubscribe' === $mode && preg_match( '/^([a-f0-9]{64})\.([a-f0-9]{64})$/D', $code, $m ) ) {
 				$key = self::PREFIX . $m[1];
 				$row = get_option( $key );
-				if ( $row && hash_equals( self::signature( $row ), $m[2] ) ) {
-					delete_option( $key );
+				if ( $row && hash_equals( self::signature( $row ), $m[2] ) && delete_option( $key ) ) {
 					self::forget_pending( $m[1] );
 					$result = 'removed';
 				}
@@ -70,16 +90,31 @@ final class EFC_Alerts {
 						$result = 'confirmed';
 					}
 				}
-			} elseif ( self::generation() && in_array( $mode, array( 'signup', 'rsvp' ), true ) && is_string( $_POST['efc_email'] ?? null )
-				&& is_string( $_POST['efc_website'] ?? null )
-				&& is_string( $_POST['_efc_signup'] ?? null ) && wp_verify_nonce( $_POST['_efc_signup'], 'efc_signup' ) ) {
+			} elseif ( $signup && self::generation() && in_array( $mode, array( 'signup', 'rsvp' ), true )
+				&& is_string( $_POST['efc_email'] ?? null ) && is_string( $_POST['efc_website'] ?? null ) ) {
 				// A filled honeypot gets the normal response without queuing mail.
-				$result = '' === $_POST['efc_website']
-					? self::request_confirmation( wp_unslash( $_POST['efc_email'] ), EFC_Bulletins::preferences(), 'rsvp' === $mode ? (int) ( $_POST['event'] ?? 0 ) : null )
-					: 'requested';
+				$result = 'requested';
+				if ( '' === $_POST['efc_website'] ) {
+					$email = sanitize_email( wp_unslash( $_POST['efc_email'] ) );
+					// Never send a message to a different address after sanitization.
+					if ( wp_slash( $email ) !== $_POST['efc_email'] ) {
+						$email = '';
+					}
+					if ( 'rsvp' === $mode ) {
+						$event = filter_var( wp_unslash( $_POST['event'] ?? 0 ), FILTER_VALIDATE_INT );
+						$result = self::request_confirmation( $email, null, (int) $event );
+					} else {
+						$prefs = Event_Feed_Calendar_Bulletins::preferences(
+							array_map( 'sanitize_key', (array) wp_unslash( $_POST['kinds'] ?? array() ) ),
+							sanitize_key( wp_unslash( $_POST['frequency'] ?? '' ) ),
+							! empty( $_POST['changes'] ), ! empty( $_POST['remind'] )
+						);
+						$result = self::request_confirmation( $email, $prefs, null, ! empty( $_POST['efc_preferences'] ) );
+					}
+				}
 			}
 		}
-		wp_safe_redirect( add_query_arg( 'efc_alert', $result, get_post_type_archive_link( EFC_Post_Types::PTYPE ) ) . '#efc-alerts', 303 );
+		wp_safe_redirect( add_query_arg( 'efc_alert', $result, get_post_type_archive_link( Event_Feed_Calendar_Post_Types::PTYPE ) ) . '#efc-alerts', 303 );
 		exit;
 	}
 
@@ -92,7 +127,7 @@ final class EFC_Alerts {
 		delete_option( 'efc_pending_ref_' . $id );
 	}
 
-	public static function request_confirmation( $email, $prefs = null, $event = null ) {
+	public static function request_confirmation( $email, $prefs = null, $event = null, $change_preferences = false ) {
 		$email = is_string( $email ) ? strtolower( trim( $email ) ) : '';
 		if ( ! self::generation() || strlen( $email ) > 254 || ! is_email( $email ) ) {
 			return 'invalid';
@@ -102,12 +137,12 @@ final class EFC_Alerts {
 			add_option( 'efc_alert_key', bin2hex( random_bytes( 32 ) ), '', false );
 		}
 		$id = hash_hmac( 'sha256', $email, get_option( 'efc_alert_key' ) );
-		$bucket = 'efc_rate_' . wp_hash( $_SERVER['REMOTE_ADDR'] ?? '' );
+		$bucket = 'efc_rate_' . wp_hash( sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ?? '' ) ) );
 		$count = (int) get_transient( $bucket );
 		$existing = get_option( self::PREFIX . $id );
-		if ( null !== $event && ! EFC_Hub::can_join( $event ) ) return 'invalid';
+		if ( null !== $event && ! Event_Feed_Calendar_Hub::can_join( $event ) ) return 'invalid';
 		$cooldown = 'efc_cooldown_' . $id . ( $event ? '_' . $event : '' );
-		if ( $count >= 5 || get_transient( $cooldown ) || ( ! $event && $existing && ( ! $prefs || empty( $_POST['efc_preferences'] ) || $prefs === ( $existing['prefs'] ?? array() ) ) ) ) {
+		if ( $count >= 5 || get_transient( $cooldown ) || ( ! $event && $existing && ( ! $change_preferences || $prefs === ( $existing['prefs'] ?? array() ) ) ) ) {
 			return 'requested';
 		}
 		// Count across IPs and invitations. Expire each send independently.
@@ -123,7 +158,7 @@ final class EFC_Alerts {
 		$code = bin2hex( random_bytes( 32 ) );
 		$pending = array( 'email' => $email, 'proof' => hash( 'sha256', $code ), 'generation' => self::generation() );
 		if ( $event ) {
-			if ( ! EFC_Hub::invite( $event, $id, $pending, $code ) ) {
+			if ( ! Event_Feed_Calendar_Hub::invite( $event, $id, $pending, $code ) ) {
 				delete_transient( $cooldown );
 				return 'failed';
 			}
@@ -148,10 +183,11 @@ final class EFC_Alerts {
 		if ( wp_using_ext_object_cache() ) {
 			update_option( 'efc_pending_ref_' . $id, $pending['expires'], false );
 		}
-		$url = get_post_type_archive_link( EFC_Post_Types::PTYPE ) . '#efc-confirm=' . $id . '.' . $code;
+		$url = get_post_type_archive_link( Event_Feed_Calendar_Post_Types::PTYPE ) . '#efc-confirm=' . $id . '.' . $code;
+		/* translators: %s: Site name. */
 		$subject = sprintf( __( 'Confirm event alerts for %s', 'event-feed-calendar' ), get_bloginfo( 'name' ) );
 		$body = __( 'Confirm within 24 hours to receive email about new events. If you did not ask for this, ignore this message.', 'event-feed-calendar' );
-		if ( $prefs ) $body .= "\n\n" . EFC_Bulletins::describe( $prefs );
+		if ( $prefs ) $body .= "\n\n" . Event_Feed_Calendar_Bulletins::describe( $prefs );
 		if ( wp_mail( $email, $subject, $body . "\n\n" . $url ) ) return true;
 		self::forget_pending( $id );
 		return false;
@@ -159,7 +195,7 @@ final class EFC_Alerts {
 
 	// Imports save dates after wp_insert_post. Defer eligibility checks until the cron callback.
 	public static function published( $new, $old, $post ) {
-		if ( EFC_Post_Types::PTYPE !== $post->post_type ) {
+		if ( Event_Feed_Calendar_Post_Types::PTYPE !== $post->post_type ) {
 			return;
 		}
 		// Older installations have no publication marker. Learn it on the first
@@ -187,8 +223,9 @@ final class EFC_Alerts {
 
 	public static function event_message( $post ) {
 		$id = $post->ID;
-		$details = EFC_Calendar::event_details( $id );
+		$details = Event_Feed_Calendar::event_details( $id );
 		$title = sanitize_text_field( wp_specialchars_decode( $post->post_title, ENT_QUOTES ) );
+		/* translators: 1: Site name, 2: Event title. */
 		$subject = sprintf( __( 'New event at %1$s — %2$s', 'event-feed-calendar' ), get_bloginfo( 'name' ), $title );
 		$body = implode( "\n", array_filter( array(
 			$title, html_entity_decode( wp_strip_all_tags( $details['when'] ), ENT_QUOTES, 'UTF-8' ),
@@ -198,13 +235,13 @@ final class EFC_Alerts {
 	}
 
 	public static function test_alert() {
-		if ( ! current_user_can( 'manage_options' ) || 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' )
-			|| ! wp_verify_nonce( $_POST['_efc_test_nonce'] ?? '', 'efc_test_alert' ) ) {
+		if ( ! current_user_can( 'manage_options' ) || 'POST' !== sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ?? '' ) )
+			|| ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['_efc_test_nonce'] ?? '' ) ), 'efc_test_alert' ) ) {
 			wp_die( esc_html__( 'You cannot send this test email.', 'event-feed-calendar' ), '', array( 'response' => 403 ) );
 		}
 
 		$events = get_posts( array(
-			'post_type'    => EFC_Post_Types::PTYPE,
+			'post_type'    => Event_Feed_Calendar_Post_Types::PTYPE,
 			'post_status'  => 'publish',
 			'has_password' => false,
 			'numberposts'  => 1,
@@ -212,13 +249,14 @@ final class EFC_Alerts {
 		if ( $events ) {
 			list( $subject, $body ) = self::event_message( $events[0] );
 		} else {
+			/* translators: %s: Site name. */
 			$subject = sprintf( __( 'Event alerts for %s', 'event-feed-calendar' ), get_bloginfo( 'name' ) );
-			$body = get_post_type_archive_link( EFC_Post_Types::PTYPE );
+			$body = get_post_type_archive_link( Event_Feed_Calendar_Post_Types::PTYPE );
 		}
 		$intro = __( 'This is a test of the calendar email alert. No new event or subscription was created.', 'event-feed-calendar' );
 		$email = wp_get_current_user()->user_email;
 		$accepted = is_email( $email ) && wp_mail( $email, '[TEST] ' . $subject, $intro . "\n\n" . $body );
-		wp_safe_redirect( add_query_arg( 'efc_test_mail', $accepted ? 'accepted' : 'failed', EFC_Admin::page_url() ), 303 );
+		wp_safe_redirect( add_query_arg( 'efc_test_mail', $accepted ? 'accepted' : 'failed', Event_Feed_Calendar_Admin::page_url() ), 303 );
 		exit;
 	}
 
@@ -230,7 +268,7 @@ final class EFC_Alerts {
 			return;
 		}
 		$post = get_post( $id );
-		if ( ! $post || EFC_Post_Types::PTYPE !== $post->post_type || 'publish' !== $post->post_status
+		if ( ! $post || Event_Feed_Calendar_Post_Types::PTYPE !== $post->post_type || 'publish' !== $post->post_status
 			|| '' !== $post->post_password || self::generation() !== $state['generation']
 			|| get_post_meta( $id, '_ef_migrated_from', true ) || (int) get_post_meta( $id, '_ef_start_ts', true ) <= time() ) {
 			return;
@@ -242,19 +280,19 @@ final class EFC_Alerts {
 		) );
 		list( $subject, $body ) = self::event_message( $post );
 		$history = get_option( 'efc_history_' . $id, array( 'accepted' => 0, 'failed' => 0, 'last' => 0 ) );
-		$kinds = EFC_Bulletins::kinds( $id );
+		$kinds = Event_Feed_Calendar_Bulletins::kinds( $id );
 		$attempted = false;
 		foreach ( $batch as $recipient ) {
 			$state['after'] = (int) $recipient->option_id;
 			$row = get_option( $recipient->option_name );
-			if ( ! $row || ! EFC_Bulletins::wants( $row, 'instant', $kinds ) ) {
+			if ( ! $row || ! Event_Feed_Calendar_Bulletins::wants( $row, 'instant', $kinds ) ) {
 				continue;
 			}
 			$key = substr( $recipient->option_name, strlen( self::PREFIX ) );
 			$attempted = true;
 			if ( ! self::notify( $row, $key, $subject, $body ) ) {
 				$history['failed']++;
-				EFC_Importer::log( 'Event notification failed for event ' . $id, 'warning' );
+				Event_Feed_Calendar_Importer::log( 'Event notification failed for event ' . $id, 'warning' );
 			} else {
 				$history['accepted']++;
 				$history['last'] = time();
@@ -271,7 +309,7 @@ final class EFC_Alerts {
 	}
 
 	public static function notify( $row, $key, $subject, $body ) {
-		$link = get_post_type_archive_link( EFC_Post_Types::PTYPE ) . '#efc-unsubscribe=' . $key . '.' . self::signature( $row );
+		$link = get_post_type_archive_link( Event_Feed_Calendar_Post_Types::PTYPE ) . '#efc-unsubscribe=' . $key . '.' . self::signature( $row );
 		return wp_mail( $row['email'], $subject, $body . "\n\n" . __( 'Unsubscribe', 'event-feed-calendar' ) . "\n" . $link );
 	}
 }

@@ -14,7 +14,7 @@
  * Combinations like "article.event#top[data-x*=y] > h3 a" work.
  */
 
-final class EFC_DOM {
+final class Event_Feed_Calendar_DOM {
 
 	/**
 	 * Query an HTML string or a DOMNode.

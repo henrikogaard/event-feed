@@ -9,7 +9,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-final class EFC_Calendar {
+final class Event_Feed_Calendar {
 
 	public static function init() {
 		add_action( 'parse_request', array( __CLASS__, 'serve_subscription' ), 0 );
@@ -20,8 +20,23 @@ final class EFC_Calendar {
 		add_action( 'admin_post_nopriv_efc_event_ics', array( __CLASS__, 'event_ics' ) );
 	}
 
+	// Public calendar filters and downloads are read-only, including on cached pages.
+	public static function query_text( $key, $default = '' ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- No state changes.
+		return isset( $_GET[ $key ] ) ? sanitize_text_field( wp_unslash( $_GET[ $key ] ) ) : $default;
+	}
+
 	public static function enqueue() {
-		wp_enqueue_style( 'efc-calendar', plugins_url( 'assets/calendar.css', EFC_PLUGIN_FILE ), array(), filemtime( EFC_PATH . 'assets/calendar.css' ) );
+		$post = get_post();
+		if ( is_singular( Event_Feed_Calendar_Post_Types::PTYPE ) || is_post_type_archive( Event_Feed_Calendar_Post_Types::PTYPE )
+			|| is_tax( array( 'ef_event_cat', 'ef_venue', 'ef_organizer' ) ) || is_active_widget( false, false, 'efc_upcoming_widget' )
+			|| ( $post && ( has_shortcode( $post->post_content, 'event_calendar' ) || has_shortcode( $post->post_content, 'event_list' ) || has_shortcode( $post->post_content, 'eventlist' ) ) ) ) {
+			self::enqueue_styles();
+		}
+	}
+
+	public static function enqueue_styles() {
+		wp_enqueue_style( 'efc-calendar', plugins_url( 'assets/calendar.css', EVENT_FEED_CALENDAR_PLUGIN_FILE ), array(), filemtime( EVENT_FEED_CALENDAR_PATH . 'assets/calendar.css' ) );
 	}
 
 	/**
@@ -31,10 +46,10 @@ final class EFC_Calendar {
 	 * @return string
 	 */
 	public static function template_include( $template ) {
-		if ( is_singular( EFC_Post_Types::PTYPE ) ) {
+		if ( is_singular( Event_Feed_Calendar_Post_Types::PTYPE ) ) {
 			return self::locate( 'single-event.php' );
 		}
-		if ( is_post_type_archive( EFC_Post_Types::PTYPE ) || is_tax( array( 'ef_event_cat', 'ef_venue', 'ef_organizer' ) ) ) {
+		if ( is_post_type_archive( Event_Feed_Calendar_Post_Types::PTYPE ) || is_tax( array( 'ef_event_cat', 'ef_venue', 'ef_organizer' ) ) ) {
 			return self::locate( 'archive.php' );
 		}
 		return $template;
@@ -49,9 +64,27 @@ final class EFC_Calendar {
 	public static function locate( $template ) {
 		$theme = trailingslashit( get_stylesheet_directory() ) . 'event-feed-calendar/' . $template;
 		if ( file_exists( $theme ) ) {
+			// Theme copies of the pre-1.3 templates reference these symbols.
+			$legacy = array(
+				'EFC_Calendar'   => self::class,
+				'EFC_Plugin'     => Event_Feed_Calendar_Plugin::class,
+				'EFC_Post_Types' => Event_Feed_Calendar_Post_Types::class,
+				'EFC_Hub'        => Event_Feed_Calendar_Hub::class,
+			);
+			foreach ( $legacy as $name => $class ) {
+				if ( ! class_exists( $name, false ) ) {
+					class_alias( $class, $name );
+				}
+			}
+			if ( ! defined( 'EFC_PATH' ) ) {
+				define( 'EFC_PATH', EVENT_FEED_CALENDAR_PATH );
+			}
+			if ( ! defined( 'EFC_PLUGIN_FILE' ) ) {
+				define( 'EFC_PLUGIN_FILE', EVENT_FEED_CALENDAR_PLUGIN_FILE );
+			}
 			return $theme;
 		}
-		return EFC_PATH . 'templates/' . $template;
+		return EVENT_FEED_CALENDAR_PATH . 'templates/' . $template;
 	}
 
 	/**
@@ -119,7 +152,7 @@ final class EFC_Calendar {
 	 */
 	public static function range_query( $start_ts, $end_ts, array $tax = array(), $limit = 0, $offset = 0, $future_only = false, $search = '', $kind = '' ) {
 		$args = array(
-			'post_type'              => EFC_Post_Types::PTYPE,
+			'post_type'              => Event_Feed_Calendar_Post_Types::PTYPE,
 			'post_status'            => 'publish',
 			'has_password'           => false,
 			'posts_per_page'         => $limit > 0 ? (int) $limit : 500,
@@ -165,12 +198,12 @@ final class EFC_Calendar {
 		if ( ! $kind ) {
 			return;
 		}
-		$filter = EFC_Plugin::filters()[ $kind ] ?? null;
+		$filter = Event_Feed_Calendar_Plugin::filters()[ $kind ] ?? null;
 		if ( ! $filter ) {
 			return;
 		}
 		$posts = get_posts( array(
-			'post_type' => EFC_Post_Types::PTYPE, 'post_status' => 'publish', 'has_password' => false,
+			'post_type' => Event_Feed_Calendar_Post_Types::PTYPE, 'post_status' => 'publish', 'has_password' => false,
 			'numberposts' => -1, 'update_post_meta_cache' => false,
 		) );
 		$ids = array();
@@ -192,7 +225,7 @@ final class EFC_Calendar {
 	 * @return array|null
 	 */
 	public static function month_data( $ym, array $args = array() ) {
-		$settings = EFC_Plugin::settings();
+		$settings = Event_Feed_Calendar_Plugin::settings();
 		$range = self::month_range_ts( $ym );
 		if ( null === $range ) {
 			return null;
@@ -222,7 +255,7 @@ final class EFC_Calendar {
 			return strcmp( $a['s'], $b['s'] );
 		} );
 
-		$grid = EFC_Grid::build_month( $ym, (int) $settings['week_start'], $events );
+		$grid = Event_Feed_Calendar_Grid::build_month( $ym, (int) $settings['week_start'], $events );
 		if ( null === $grid ) {
 			return null;
 		}
@@ -267,7 +300,7 @@ final class EFC_Calendar {
 	 * @return array
 	 */
 	public static function list_data( array $args = array() ) {
-		$settings = EFC_Plugin::settings();
+		$settings = Event_Feed_Calendar_Plugin::settings();
 		$mode     = isset( $args['mode'] ) ? $args['mode'] : 'upcoming';
 		$per_page = ! empty( $args['per_page'] ) ? max( 1, (int) $args['per_page'] ) : max( 1, (int) $settings['list_per_page'] );
 		$page     = isset( $args['page'] ) ? max( 1, (int) $args['page'] ) : 1;
@@ -291,7 +324,7 @@ final class EFC_Calendar {
 				$s = (string) get_post_meta( $id, '_ef_start_local', true );
 				$e = (string) get_post_meta( $id, '_ef_end_local', true );
 				$allday = '1' === get_post_meta( $id, '_ef_all_day', true );
-				if ( EFC_Grid::covers_date( $s, $e, $allday, $args['ymd'] ) ) {
+				if ( Event_Feed_Calendar_Grid::covers_date( $s, $e, $allday, $args['ymd'] ) ) {
 					$filtered[] = $id;
 				}
 			}
@@ -301,7 +334,7 @@ final class EFC_Calendar {
 			$found = count( $ids );
 		} elseif ( 'past' === $mode ) {
 			$query = array(
-				'post_type' => EFC_Post_Types::PTYPE, 'post_status' => 'publish', 'has_password' => false,
+				'post_type' => Event_Feed_Calendar_Post_Types::PTYPE, 'post_status' => 'publish', 'has_password' => false,
 				'fields' => 'ids', 'posts_per_page' => $per_page, 'paged' => $page,
 				'orderby' => array( 'meta_value_num' => 'DESC', 'ID' => 'DESC' ),
 				'meta_key' => '_ef_end_ts', 'meta_compare' => '<', 'meta_value' => $now, 'meta_type' => 'NUMERIC',
@@ -339,7 +372,7 @@ final class EFC_Calendar {
 			$title = __( 'Upcoming events', 'event-feed-calendar' );
 			if ( ! $found && ! empty( $args['show_recent'] ) ) {
 				$recent = array(
-					'post_type' => EFC_Post_Types::PTYPE, 'post_status' => 'publish',
+					'post_type' => Event_Feed_Calendar_Post_Types::PTYPE, 'post_status' => 'publish',
 					'has_password' => false, 'fields' => 'ids', 'numberposts' => 3, 'order' => 'DESC', 'orderby' => 'meta_value_num',
 					'meta_key' => '_ef_end_ts', 'meta_compare' => '<', 'meta_value' => $now, 'meta_type' => 'NUMERIC',
 					'tax_query' => $tax, 's' => $args['search'] ?? '',
@@ -504,14 +537,16 @@ final class EFC_Calendar {
 			}
 		} else {
 			if ( $creator ) {
+				/* translators: %s: event creator. */
 				$credits[] = sprintf( __( 'Created by %s', 'event-feed-calendar' ), $creator );
 			}
 			if ( $sharer ) {
+				/* translators: %s: person who shared the event. */
 				$credits[] = sprintf( __( 'Shared by %s', 'event-feed-calendar' ), $sharer );
 			}
 		}
 		$details = array(
-			'point'     => EFC_Hub::point( $post_id ),
+			'point'     => Event_Feed_Calendar_Hub::point( $post_id ),
 			'credits'   => $credits,
 			'when'      => self::event_date_range_html( $post_id ),
 			'url'       => (string) get_post_meta( $post_id, '_ef_url', true ),
@@ -576,7 +611,7 @@ final class EFC_Calendar {
 				}
 			}
 		}
-		return get_post_type_archive_link( EFC_Post_Types::PTYPE );
+		return get_post_type_archive_link( Event_Feed_Calendar_Post_Types::PTYPE );
 	}
 
 	/**
@@ -622,7 +657,9 @@ final class EFC_Calendar {
 											</li>
 										<?php endforeach; ?>
 										<?php if ( $cell['more'] > 0 ) : ?>
-											<li class="efc-more"><a href="<?php echo esc_url( $cell['day_url'] ); ?>">+<?php echo esc_html( sprintf( __( '%d more', 'event-feed-calendar' ), $cell['more'] ) ); ?></a></li>
+											<li class="efc-more"><a href="<?php echo esc_url( $cell['day_url'] ); ?>">+<?php
+												/* translators: %d: Number of additional events that day. */
+												echo esc_html( sprintf( __( '%d more', 'event-feed-calendar' ), $cell['more'] ) ); ?></a></li>
 										<?php endif; ?>
 									</ul>
 								</td>
@@ -641,7 +678,7 @@ final class EFC_Calendar {
 	 * @param array $data From list_data().
 	 */
 	public static function list_markup( array $data ) {
-		require EFC_PATH . 'templates/list.php';
+		require EVENT_FEED_CALENDAR_PATH . 'templates/list.php';
 	}
 
 	public static function photo( $post_id, $size ) {
@@ -711,7 +748,7 @@ final class EFC_Calendar {
 	 * Public endpoint for published events only.
 	 */
 	public static function event_ics() {
-		$id = absint( $_GET['event'] ?? 0 );
+		$id = absint( self::query_text( 'event' ) );
 		$body = $id ? self::calendar_ics( $id ) : '';
 		if ( '' === $body ) {
 			wp_die( 'Event not found.', 'Event Feed Calendar', array( 'response' => 404 ) );
@@ -719,29 +756,34 @@ final class EFC_Calendar {
 		nocache_headers();
 		header( 'Content-Type: text/calendar; charset=utf-8' );
 		header( 'Content-Disposition: attachment; filename="event-' . $id . '.ics"' );
-		echo $body;
+		self::send_ics( $body );
 		exit;
+	}
+
+	private static function send_ics( $body ) {
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- calendar_ics() escapes RFC 5545 fields. HTML entities would corrupt the text/calendar payload.
+		echo $body;
 	}
 
 	public static function subscription_url() {
 		return get_option( 'permalink_structure' )
-			? trailingslashit( get_post_type_archive_link( EFC_Post_Types::PTYPE ) ) . 'calendar.ics'
+			? trailingslashit( get_post_type_archive_link( Event_Feed_Calendar_Post_Types::PTYPE ) ) . 'calendar.ics'
 			: add_query_arg( 'efc_calendar_ics', 1, home_url( '/' ) );
 	}
 
 	// Handle the exact archive child path before WordPress resolves a single post or redirects.
 	public static function serve_subscription( $wp ) {
 		$path = trim( wp_make_link_relative( self::subscription_url() ), '/' );
-		$request = wp_parse_url( $_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH );
-		if ( get_option( 'permalink_structure' ) ? trim( (string) $request, '/' ) !== $path : '1' !== ( $_GET['efc_calendar_ics'] ?? '' ) ) {
+		$request = wp_parse_url( esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ?? '' ) ), PHP_URL_PATH );
+		if ( get_option( 'permalink_structure' ) ? trim( (string) $request, '/' ) !== $path : '1' !== self::query_text( 'efc_calendar_ics' ) ) {
 			return;
 		}
 		status_header( 200 );
 		nocache_headers();
 		header( 'Content-Type: text/calendar; charset=utf-8' );
 		header( 'Content-Disposition: inline; filename="calendar.ics"' );
-		if ( 'HEAD' !== $_SERVER['REQUEST_METHOD'] ) {
-			echo self::calendar_ics();
+		if ( 'HEAD' !== sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ?? '' ) ) ) {
+			self::send_ics( self::calendar_ics() );
 		}
 		exit;
 	}
@@ -754,7 +796,7 @@ final class EFC_Calendar {
 	// A subscription is a complete snapshot. Withdrawn posts disappear on the next refresh.
 	public static function calendar_ics( $id = 0 ) {
 		$posts = $id ? array( get_post( $id ) ) : get_posts( array(
-			'post_type' => EFC_Post_Types::PTYPE, 'post_status' => 'publish', 'has_password' => false,
+			'post_type' => Event_Feed_Calendar_Post_Types::PTYPE, 'post_status' => 'publish', 'has_password' => false,
 			'numberposts' => -1, 'orderby' => 'ID', 'order' => 'ASC',
 		) );
 		$lines = array(
@@ -762,7 +804,7 @@ final class EFC_Calendar {
 			'X-WR-CALNAME:' . self::ics_escape( wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ) ),
 		);
 		foreach ( $posts as $post ) {
-			if ( ! $post || EFC_Post_Types::PTYPE !== $post->post_type || 'publish' !== $post->post_status || '' !== $post->post_password ) {
+			if ( ! $post || Event_Feed_Calendar_Post_Types::PTYPE !== $post->post_type || 'publish' !== $post->post_status || '' !== $post->post_password ) {
 				continue;
 			}
 			$event = self::event_lines( $post );
@@ -866,7 +908,7 @@ final class EFC_Calendar {
 	 */
 	public static function event_schema( $post_id ) {
 		$post = get_post( $post_id );
-		if ( ! $post || EFC_Post_Types::PTYPE !== $post->post_type || 'publish' !== $post->post_status ) {
+		if ( ! $post || Event_Feed_Calendar_Post_Types::PTYPE !== $post->post_type || 'publish' !== $post->post_status ) {
 			return null;
 		}
 		$s = (string) get_post_meta( $post_id, '_ef_start_local', true );

@@ -52,11 +52,11 @@ function set_alerts( $enabled ) {
 	}
 	$_REQUEST = $_POST;
 	try {
-		EFC_Admin::maybe_save_settings();
+		Event_Feed_Calendar_Admin::maybe_save_settings();
 	} catch ( RuntimeException $redirect ) {
 		$_POST = $_REQUEST = array();
 	}
-	return EFC_Plugin::settings()['email_alerts'];
+	return Event_Feed_Calendar_Plugin::settings()['email_alerts'];
 }
 function future_event( $extra = array() ) {
 	return wp_insert_post( $extra + array(
@@ -75,13 +75,13 @@ add_filter( 'wp_redirect', function ( $url ) {
 	throw new RuntimeException( $url );
 } );
 check_alert( has_action( 'admin_post_nopriv_efc_alerts' ), 'signup endpoint registered' );
-$settings = EFC_Plugin::defaults();
-update_option( EFC_Plugin::OPT_SETTINGS, $settings );
+$settings = Event_Feed_Calendar_Plugin::defaults();
+update_option( Event_Feed_Calendar_Plugin::OPT_SETTINGS, $settings );
 $address = 'subscriber@example.test';
 wp_set_current_user( 1 );
 $accept_mail = false;
 check_alert( false !== strpos( sample_alert(), 'efc_test_mail=failed' ) && 1 === count( $messages )
-	&& false !== strpos( $messages[0]['message'], get_post_type_archive_link( EFC_Post_Types::PTYPE ) ), 'empty calendar uses archive link and rejected mail is reported' );
+	&& false !== strpos( $messages[0]['message'], get_post_type_archive_link( Event_Feed_Calendar_Post_Types::PTYPE ) ), 'empty calendar uses archive link and rejected mail is reported' );
 $messages = array();
 $accept_mail = true;
 wp_set_current_user( 0 );
@@ -119,7 +119,7 @@ check_alert( false !== strpos( sample_alert(), 'efc_test_mail=accepted' ) && 1 =
 check_alert( 0 === strpos( $messages[0]['subject'], '[TEST] ' ) && false !== strpos( $messages[0]['subject'], 'Public walk' )
 	&& false !== strpos( $messages[0]['message'], get_permalink( $previous ) )
 	&& false === strpos( $messages[0]['message'], '#efc-' ), 'clearly labelled public event sample without subscription links' );
-check_alert( ! get_option( 'efc_alert_key' ) && ! EFC_Plugin::settings()['email_alerts'] && ! wp_next_scheduled( 'efc_notify', array( $previous ) ), 'sample leaves subscriptions, settings and queue alone' );
+check_alert( ! get_option( 'efc_alert_key' ) && ! Event_Feed_Calendar_Plugin::settings()['email_alerts'] && ! wp_next_scheduled( 'efc_notify', array( $previous ) ), 'sample leaves subscriptions, settings and queue alone' );
 $messages = array();
 wp_set_current_user( 0 );
 check_alert( ! set_alerts( true ), 'anonymous users cannot enable delivery' );
@@ -127,7 +127,7 @@ wp_set_current_user( 1 );
 $generation = set_alerts( true );
 check_alert( $generation && $generation === set_alerts( true ), 'admin setting persists through unrelated saves' );
 wp_set_current_user( 0 );
-$settings = EFC_Plugin::settings();
+$settings = Event_Feed_Calendar_Plugin::settings();
 // Honeypot submissions return the same response as a normal request, without sending.
 $blocked = test_post( 'signup', 'trap@example.test', true, 'POST', 'https://example.test' );
 check_alert( ! $messages && false !== strpos( $blocked, 'efc_alert=requested' ), 'filled bot trap suppresses confirmation mail' );
@@ -150,7 +150,7 @@ manage_subscriber( 'invite', $limited );
 wp_set_current_user( 0 );
 check_alert( 3 === count( $messages ), 'rolling limit shared across IPs, address case and admin invitations' );
 check_alert( false !== strpos( test_post( 'confirm', $latest ), 'efc_alert=confirmed' ), 'blocked requests leave latest verification link usable' );
-delete_option( EFC_Alerts::PREFIX . $limited_id );
+delete_option( Event_Feed_Calendar_Alerts::PREFIX . $limited_id );
 $times = get_transient( 'efc_daily_' . $limited_id );
 $times[0] = time() - DAY_IN_SECONDS - 1;
 set_transient( 'efc_daily_' . $limited_id, $times, DAY_IN_SECONDS );
@@ -158,10 +158,11 @@ test_post( 'signup', $limited );
 delete_transient( 'efc_cooldown_' . $limited_id );
 test_post( 'signup', $limited );
 check_alert( 4 === count( $messages ), 'rolling window releases only the expired slot' );
-EFC_Alerts::forget_pending( $limited_id );
+Event_Feed_Calendar_Alerts::forget_pending( $limited_id );
 $messages = array();
 unset( $_SERVER['REMOTE_ADDR'] );
 test_post( 'signup', 'bad-email' );
+test_post( 'signup', 'invalid address@example.test' );
 test_post( 'signup', $address, false );
 check_alert( ! $messages, 'invalid addresses and missing nonces rejected' );
 test_post( 'signup', $address );
@@ -197,21 +198,21 @@ check_alert( count( $messages ) === 2 && $messages[1]['to'] === $address && fals
 $unsubscribe = mail_token( $messages[1], 'unsubscribe' );
 check_alert( $unsubscribe && false !== strpos( $messages[1]['message'], get_post_type_archive_link( 'ef_event' ) . '#efc-unsubscribe=' . $unsubscribe ), 'event mail includes an absolute unsubscribe link' );
 test_post( 'unsubscribe', $unsubscribe, false, 'GET' );
-check_alert( (bool) get_option( EFC_Alerts::PREFIX . substr( $unsubscribe, 0, 64 ) ), 'opening an unsubscribe link alone does not cancel alerts' );
+check_alert( (bool) get_option( Event_Feed_Calendar_Alerts::PREFIX . substr( $unsubscribe, 0, 64 ) ), 'opening an unsubscribe link alone does not cancel alerts' );
 $feed = uniqid();
 $ics = "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:$feed\nSUMMARY:Feed walk\nDTSTART:" . gmdate( 'Ymd', time() + DAY_IN_SECONDS ) . "T120000Z\nEND:VEVENT\nEND:VCALENDAR";
-EFC_Importer::import_content( $ics, $feed, '', $settings );
-$state = get_option( EFC_Importer::OPT_STATE );
+Event_Feed_Calendar_Importer::import_content( $ics, $feed, '', $settings );
+$state = get_option( Event_Feed_Calendar_Importer::OPT_STATE );
 $imported = reset( $state[ $feed ]['posts'] );
 run_alert( $imported );
-EFC_Importer::import_content( $ics, $feed, '', $settings );
+Event_Feed_Calendar_Importer::import_content( $ics, $feed, '', $settings );
 run_alert( $imported );
 check_alert( count( $messages ) === 3 && false !== strpos( $messages[2]['subject'], 'Feed walk' ), 'one alert after import metadata is saved' );
 // An event already published before alerts were installed has no publication marker.
 wp_update_post( array( 'ID' => $imported, 'post_status' => 'draft' ) );
 delete_post_meta( $imported, '_efc_seen_publication' );
 update_post_meta( $imported, '_ef_removed_status', 'publish' );
-EFC_Importer::import_content( $ics, $feed, '', $settings );
+Event_Feed_Calendar_Importer::import_content( $ics, $feed, '', $settings );
 check_alert( 'publish' === get_post_status( $imported ) && ! wp_next_scheduled( 'efc_notify', array( $imported ) ), 'restoring a legacy feed event does not send another alert' );
 delete_post_meta( $previous, '_efc_seen_publication' );
 wp_update_post( array( 'ID' => $previous, 'post_status' => 'draft' ) );
@@ -257,14 +258,14 @@ check_alert( 21 === count( array_unique( array_filter( $links ) ) ), 'each batch
 $recipients = array_column( $messages, 'to' );
 check_alert( count( $messages ) === 21 && count( array_unique( $recipients ) ) === 21
 	&& ! in_array( 'late@example.test', $recipients, true ), 'remaining recipients included once and no retroactive delivery' );
-check_alert( class_exists( 'EFC_Subscribers' ), 'subscriber management available' );
+check_alert( class_exists( 'Event_Feed_Calendar_Subscribers' ), 'subscriber management available' );
 
 function subscribers_page( $view, $search = '', $page = 1 ) {
 	$_GET = array( 'view' => $view );
-	$_POST = array( 'efc_search' => $search, 'efc_page' => $page );
+	$_POST = array( '_efc_list_nonce' => wp_create_nonce( 'efc_list_subscribers' ), 'efc_search' => $search, 'efc_page' => $page );
 	ob_start();
 	try {
-		EFC_Subscribers::render();
+		Event_Feed_Calendar_Subscribers::render();
 		return ob_get_contents();
 	} finally {
 		ob_end_clean();
@@ -334,7 +335,7 @@ $confirmed = subscribers_page( 'confirmed', 'NEW@' );
 check_alert( false !== strpos( $confirmed, $invite ) && false === strpos( $confirmed, 'late@example.test' ) && false === strpos( subscribers_page( 'pending' ), $invite ), 'confirmed address searchable without unrelated matches' );
 manage_subscriber( 'invite', 'stillpending@example.test' );
 $stream = fopen( 'php://temp', 'w+' );
-EFC_Subscribers::write_csv( $stream );
+Event_Feed_Calendar_Subscribers::write_csv( $stream );
 rewind( $stream );
 $csv = stream_get_contents( $stream );
 fclose( $stream );
@@ -342,7 +343,7 @@ check_alert( 24 === substr_count( $csv, "\n" ) && false !== strpos( $csv, $invit
 check_alert( false !== strpos( subscribers_page( 'history' ), 'Cancelled mail' ) && false === strpos( subscribers_page( 'history' ), '@example.test' ), 'event history visible without subscriber details' );
 check_alert( 'denied' === manage_subscriber( 'remove', '', $id, 'bad' ), 'invalid removal denied' );
 manage_subscriber( 'remove', '', $id, removal_nonce( $confirmed ) );
-check_alert( ! get_option( EFC_Alerts::PREFIX . $id ) && false === strpos( subscribers_page( 'confirmed' ), $invite ), 'admin unsubscribe removes confirmed record' );
+check_alert( ! get_option( Event_Feed_Calendar_Alerts::PREFIX . $id ) && false === strpos( subscribers_page( 'confirmed' ), $invite ), 'admin unsubscribe removes confirmed record' );
 // Emulate a pending request created before the admin page was installed.
 $pending_id = substr( mail_token( end( $messages ), 'confirm' ), 0, 64 );
 $legacy = get_transient( 'efc_pending_' . $pending_id );
@@ -350,7 +351,7 @@ unset( $legacy['expires'] );
 set_transient( 'efc_pending_' . $pending_id, $legacy, HOUR_IN_SECONDS );
 check_alert( false !== strpos( subscribers_page( 'pending' ), 'stillpending@example.test' ), 'legacy pending confirmation reads its existing timeout' );
 $old_id = hash_hmac( 'sha256', 'late@example.test', get_option( 'efc_alert_key' ) );
-check_alert( false !== strpos( subscribers_page( 'confirmed' ), 'late@example.test' ) && get_option( EFC_Alerts::PREFIX . $old_id ), 'prior subscriber stays confirmed' );
+check_alert( false !== strpos( subscribers_page( 'confirmed' ), 'late@example.test' ) && get_option( Event_Feed_Calendar_Alerts::PREFIX . $old_id ), 'prior subscriber stays confirmed' );
 $_SERVER['REMOTE_ADDR'] = '192.0.2.201';
 foreach ( array( '+test', 'next1', 'next2', 'next3' ) as $name ) {
 	manage_subscriber( 'invite', $name . '@example.test' );
@@ -361,7 +362,7 @@ $second_page = subscribers_page( 'confirmed', 'example.test', 2 );
 check_alert( 25 === substr_count( $first_page, 'name="subscriber"' ) && 1 === substr_count( $second_page, 'name="subscriber"' )
 	&& false === strpos( $first_page, 'subscriber1@example.test' ) && false !== strpos( $second_page, 'subscriber1@example.test' ), 'pagination retains the filter and has no overlapping rows' );
 $stream = fopen( 'php://temp', 'w+' );
-EFC_Subscribers::write_csv( $stream );
+Event_Feed_Calendar_Subscribers::write_csv( $stream );
 rewind( $stream );
 $all = stream_get_contents( $stream );
 fclose( $stream );
@@ -373,12 +374,12 @@ $cached_code = mail_token( end( $messages ), 'confirm' );
 $cached_id = substr( $cached_code, 0, 64 );
 check_alert( false !== strpos( subscribers_page( 'pending' ), 'cached@example.test' ), 'pending requests are visible with external caching enabled' );
 test_post( 'confirm', $cached_code );
-check_alert( ! get_option( 'efc_pending_ref_' . $cached_id ) && get_option( EFC_Alerts::PREFIX . $cached_id ), 'confirmation removes pending cache reference' );
+check_alert( ! get_option( 'efc_pending_ref_' . $cached_id ) && get_option( Event_Feed_Calendar_Alerts::PREFIX . $cached_id ), 'confirmation removes pending cache reference' );
 wp_using_ext_object_cache( false );
 $before = count( $messages );
 set_alerts( false );
 manage_subscriber( 'invite', 'disabled@example.test' );
 check_alert( $before === count( $messages ) && false === strpos( subscribers_page( 'pending' ), 'stillpending' ), 'disabled delivery blocks new invites and hides invalidated requests' );
-EFC_Alerts::uninstall();
-check_alert( ! get_option( 'efc_alert_key' ) && ! get_option( EFC_Alerts::PREFIX . $old_id )
+Event_Feed_Calendar_Alerts::uninstall();
+check_alert( ! get_option( 'efc_alert_key' ) && ! get_option( Event_Feed_Calendar_Alerts::PREFIX . $old_id )
 	&& ! get_option( 'efc_history_' . $batch ) && ! get_transient( 'efc_pending_' . $pending_id ), 'uninstall removes subscriber records and history' );

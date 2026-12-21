@@ -2,10 +2,10 @@
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
-$efc_feed = EFC_Calendar::subscription_url();
-$efc_webcal = preg_replace( '#^https?://#i', 'webcal://', $efc_feed );
-$efc_google = 'https://calendar.google.com/calendar/render?cid=' . rawurlencode( $efc_webcal );
-$efc_outlook = 'https://outlook.live.com/calendar/0/addcalendar?url=' . rawurlencode( $efc_feed ) . '&name=' . rawurlencode( get_bloginfo( 'name' ) );
+$event_feed_calendar_feed = Event_Feed_Calendar::subscription_url();
+$event_feed_calendar_webcal = preg_replace( '#^https?://#i', 'webcal://', $event_feed_calendar_feed );
+$event_feed_calendar_google = 'https://calendar.google.com/calendar/render?cid=' . rawurlencode( $event_feed_calendar_webcal );
+$event_feed_calendar_outlook = 'https://outlook.live.com/calendar/0/addcalendar?url=' . rawurlencode( $event_feed_calendar_feed ) . '&name=' . rawurlencode( get_bloginfo( 'name' ) );
 ?>
 <details class="efc-subscribe" id="efc-follow">
 	<summary>
@@ -28,7 +28,10 @@ $efc_outlook = 'https://outlook.live.com/calendar/0/addcalendar?url=' . rawurlen
 					<?php esc_html_e( 'Leave this field empty', 'event-feed-calendar' ); ?>
 					<input type="text" name="efc_website" value="" tabindex="-1" autocomplete="off">
 				</label>
-				<p id="efc-email-help"><?php esc_html_e( 'Enter your address to subscribe or change preferences. Confirm by email and unsubscribe at any time.', 'event-feed-calendar' ); ?></p>
+				<p id="efc-email-help"><?php
+					esc_html_e( 'Enter your address to subscribe or change preferences. Confirm by email and unsubscribe at any time.', 'event-feed-calendar' );
+					the_privacy_policy_link( ' ' );
+				?></p>
 				<input type="hidden" name="efc_preferences" value="1">
 				<details class="efc-preferences">
 					<summary><?php esc_html_e( 'Choose activities and frequency', 'event-feed-calendar' ); ?></summary>
@@ -38,8 +41,8 @@ $efc_outlook = 'https://outlook.live.com/calendar/0/addcalendar?url=' . rawurlen
 					</select></label>
 					<?php if ( $efc_kinds ) : ?>
 					<fieldset><legend><?php esc_html_e( 'Leave empty for all activities', 'event-feed-calendar' ); ?></legend>
-						<?php foreach ( $efc_kinds as $efc_key => $efc_label ) : ?>
-							<label><input type="checkbox" name="kinds[]" value="<?php echo esc_attr( $efc_key ); ?>"> <?php echo esc_html( $efc_label ); ?></label>
+						<?php foreach ( $efc_kinds as $event_feed_calendar_key => $event_feed_calendar_label ) : ?>
+							<label><input type="checkbox" name="kinds[]" value="<?php echo esc_attr( $event_feed_calendar_key ); ?>"> <?php echo esc_html( $event_feed_calendar_label ); ?></label>
 						<?php endforeach; ?>
 					</fieldset>
 					<?php endif; ?>
@@ -47,7 +50,7 @@ $efc_outlook = 'https://outlook.live.com/calendar/0/addcalendar?url=' . rawurlen
 					<label><input type="checkbox" name="remind" value="1"> <?php esc_html_e( '24-hour reminders', 'event-feed-calendar' ); ?></label>
 				</details>
 				<div class="efc-copy">
-					<input type="email" required name="efc_email" aria-label="<?php esc_attr_e( 'Email address', 'event-feed-calendar' ); ?>" aria-describedby="efc-email-help" placeholder="<?php esc_attr_e( 'Email address', 'event-feed-calendar' ); ?>" autocomplete="email">
+					<input type="email" required name="efc_email" maxlength="254" aria-label="<?php esc_attr_e( 'Email address', 'event-feed-calendar' ); ?>" aria-describedby="efc-email-help" placeholder="<?php esc_attr_e( 'Email address', 'event-feed-calendar' ); ?>" autocomplete="email">
 					<button type="submit"><?php esc_html_e( 'Send confirmation', 'event-feed-calendar' ); ?></button>
 				</div>
 			</form>
@@ -57,13 +60,13 @@ $efc_outlook = 'https://outlook.live.com/calendar/0/addcalendar?url=' . rawurlen
 		<h2><?php esc_html_e( 'Subscribe to calendar', 'event-feed-calendar' ); ?></h2>
 		<p><?php esc_html_e( 'New events and changes appear automatically when your calendar app refreshes. This can take several hours.', 'event-feed-calendar' ); ?></p>
 		<div class="efc-links">
-			<a href="<?php echo esc_url( $efc_webcal, array( 'webcal' ) ); ?>"><?php esc_html_e( 'Apple Calendar', 'event-feed-calendar' ); ?></a>
-			<a href="<?php echo esc_url( $efc_google ); ?>"><?php esc_html_e( 'Google Calendar', 'event-feed-calendar' ); ?></a>
-			<a href="<?php echo esc_url( $efc_outlook ); ?>">Outlook</a>
+			<a href="<?php echo esc_url( $event_feed_calendar_webcal, array( 'webcal' ) ); ?>"><?php esc_html_e( 'Apple Calendar', 'event-feed-calendar' ); ?></a>
+			<a href="<?php echo esc_url( $event_feed_calendar_google ); ?>"><?php esc_html_e( 'Google Calendar', 'event-feed-calendar' ); ?></a>
+			<a href="<?php echo esc_url( $event_feed_calendar_outlook ); ?>">Outlook</a>
 		</div>
 		<p><?php esc_html_e( 'Or copy the link and subscribe by URL. In Google Calendar, use Other calendars → From URL on a computer.', 'event-feed-calendar' ); ?></p>
 		<div class="efc-copy">
-			<input readonly type="url" aria-label="<?php esc_attr_e( 'Calendar URL', 'event-feed-calendar' ); ?>" value="<?php echo esc_attr( $efc_feed ); ?>" />
+			<input readonly type="url" aria-label="<?php esc_attr_e( 'Calendar URL', 'event-feed-calendar' ); ?>" value="<?php echo esc_attr( $event_feed_calendar_feed ); ?>" />
 			<button type="button" hidden data-done="<?php esc_attr_e( 'Copied', 'event-feed-calendar' ); ?>" data-manual="<?php esc_attr_e( 'Copy the selected link manually.', 'event-feed-calendar' ); ?>"><?php esc_html_e( 'Copy link', 'event-feed-calendar' ); ?></button>
 		</div>
 		<span role="status"></span>

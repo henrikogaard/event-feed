@@ -15,7 +15,7 @@
  * Pure PHP, no WordPress dependencies - unit tested from the CLI.
  */
 
-final class EFC_Scraper {
+final class Event_Feed_Calendar_Scraper {
 
 	/**
 	 * Parse an HTML page into event occurrences.
@@ -152,7 +152,7 @@ final class EFC_Scraper {
 			return null;
 		}
 
-		$start = EFC_Dates::parse( $start_raw, $default_tz );
+		$start = Event_Feed_Calendar_Dates::parse( $start_raw, $default_tz );
 		if ( null === $start ) {
 			$warnings[] = 'Could not parse startDate "' . $start_raw . '" for "' . $name . '".';
 			return null;
@@ -170,7 +170,7 @@ final class EFC_Scraper {
 
 		$all_day = false === stripos( $start_raw, 't' ) && preg_match( '/^\d{4}-\d{2}-\d{2}$/', trim( $start_raw ) );
 		$end_raw = isset( $ev['endDate'] ) ? (string) $ev['endDate'] : '';
-		$end = '' !== $end_raw ? EFC_Dates::parse( $end_raw, $default_tz ) : null;
+		$end = '' !== $end_raw ? Event_Feed_Calendar_Dates::parse( $end_raw, $default_tz ) : null;
 		if ( null === $end ) {
 			$end = $all_day ? $start->modify( '+1 day' ) : $start;
 		}
@@ -275,7 +275,7 @@ final class EFC_Scraper {
 			}
 		}
 
-		$items = EFC_DOM::query( $html, (string) $config['item'] );
+		$items = Event_Feed_Calendar_DOM::query( $html, (string) $config['item'] );
 		if ( empty( $items ) ) {
 			$warnings[] = 'No elements matched the "item" selector on ' . $source_url . '.';
 			return $occurrences;
@@ -286,7 +286,7 @@ final class EFC_Scraper {
 		foreach ( $items as $item ) {
 			$title = self::field( $item, isset( $config['title'] ) ? (string) $config['title'] : '' );
 			if ( '' === $title ) {
-				$title = EFC_DOM::text( $item );
+				$title = Event_Feed_Calendar_DOM::text( $item );
 			}
 			if ( '' === $title ) {
 				continue;
@@ -301,7 +301,7 @@ final class EFC_Scraper {
 			if ( '' !== $time_raw ) {
 				$start_raw .= ' ' . $time_raw;
 			}
-			$start = EFC_Dates::parse( $start_raw, $tz, $now );
+			$start = Event_Feed_Calendar_Dates::parse( $start_raw, $tz, $now );
 			if ( null === $start ) {
 				$warnings[] = 'Could not parse the start "' . $start_raw . '" for "' . $title . '".';
 				continue;
@@ -309,11 +309,11 @@ final class EFC_Scraper {
 
 			$all_day = $all_day_mode;
 			if ( isset( $config['all_day'] ) && is_string( $config['all_day'] ) && '' !== $config['all_day'] ) {
-				$all_day = count( EFC_DOM::query( $item, $config['all_day'] ) ) > 0;
+				$all_day = count( Event_Feed_Calendar_DOM::query( $item, $config['all_day'] ) ) > 0;
 			}
 
 			$end_raw = self::field( $item, isset( $config['end'] ) ? (string) $config['end'] : '' );
-			$end = '' !== $end_raw ? EFC_Dates::parse( $end_raw, $tz, $now ) : null;
+			$end = '' !== $end_raw ? Event_Feed_Calendar_Dates::parse( $end_raw, $tz, $now ) : null;
 			if ( $all_day ) {
 				$start = $start->setTime( 0, 0, 0 );
 				$end_day = ( null === $end ? $start : $end->setTime( 0, 0, 0 ) );
@@ -328,11 +328,11 @@ final class EFC_Scraper {
 
 			$link = '';
 			$link_spec = isset( $config['link'] ) ? (string) $config['link'] : 'a@href';
-			$nodes = EFC_DOM::query( $item, self::selector_part( $link_spec ) );
+			$nodes = Event_Feed_Calendar_DOM::query( $item, self::selector_part( $link_spec ) );
 			if ( ! empty( $nodes ) ) {
 				$href = $nodes[0]->getAttribute( 'href' );
 				if ( '' === $href ) {
-					$href = EFC_DOM::text( $nodes[0] );
+					$href = Event_Feed_Calendar_DOM::text( $nodes[0] );
 				}
 				if ( '' !== $href ) {
 					$link = self::absolute_url( $href, $source_url );
@@ -376,7 +376,7 @@ final class EFC_Scraper {
 		if ( '' === $spec ) {
 			return '';
 		}
-		$nodes = EFC_DOM::query( $item, self::selector_part( $spec ) );
+		$nodes = Event_Feed_Calendar_DOM::query( $item, self::selector_part( $spec ) );
 		if ( empty( $nodes ) ) {
 			return '';
 		}
@@ -384,9 +384,9 @@ final class EFC_Scraper {
 		if ( '' !== $attr ) {
 			$value = trim( $nodes[0]->getAttribute( $attr ) );
 			// Fall back to the element text when the attribute is missing.
-			return '' !== $value ? $value : EFC_DOM::text( $nodes[0] );
+			return '' !== $value ? $value : Event_Feed_Calendar_DOM::text( $nodes[0] );
 		}
-		return EFC_DOM::text( $nodes[0] );
+		return Event_Feed_Calendar_DOM::text( $nodes[0] );
 	}
 
 	/**

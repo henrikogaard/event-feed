@@ -5,7 +5,7 @@
  * Pure PHP, no WordPress dependencies - unit tested from the CLI.
  */
 
-final class EFC_Dates {
+final class Event_Feed_Calendar_Dates {
 
 	/** @var string[] Explicit formats that include a year and a time. */
 	private static $fmt_year_time = array(

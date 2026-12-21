@@ -7,7 +7,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-final class EFC_Upcoming_Widget extends WP_Widget {
+final class Event_Feed_Calendar_Upcoming_Widget extends WP_Widget {
 
 	public function __construct() {
 		parent::__construct(
@@ -18,6 +18,7 @@ final class EFC_Upcoming_Widget extends WP_Widget {
 	}
 
 	public function widget( $args, $instance ) {
+		Event_Feed_Calendar::enqueue_styles();
 		$title = ! empty( $instance['title'] ) ? $instance['title'] : __( 'Upcoming Events', 'event-feed-calendar' );
 		$number = ! empty( $instance['number'] ) ? max( 1, (int) $instance['number'] ) : 5;
 		$cat = ! empty( $instance['cat'] ) ? $instance['cat'] : '';
@@ -27,7 +28,7 @@ final class EFC_Upcoming_Widget extends WP_Widget {
 			$tax[] = array( 'taxonomy' => 'ef_event_cat', 'field' => 'slug', 'terms' => sanitize_title( $cat ) );
 		}
 		$now = ( new DateTimeImmutable( 'now', new DateTimeZone( 'UTC' ) ) )->getTimestamp();
-		$ids = EFC_Calendar::range_query( $now, $now + 180 * 86400, $tax, $number );
+		$ids = Event_Feed_Calendar::range_query( $now, $now + 180 * 86400, $tax, $number );
 		$filtered = array();
 		foreach ( $ids as $id ) {
 			if ( (int) get_post_meta( $id, '_ef_end_ts', true ) >= $now ) {
@@ -38,15 +39,15 @@ final class EFC_Upcoming_Widget extends WP_Widget {
 			}
 		}
 
-		echo $args['before_widget'];
-		echo $args['before_title'] . esc_html( apply_filters( 'widget_title', $title, $instance, $this->id_base ) ) . $args['after_title'];
+		echo wp_kses_post( $args['before_widget'] );
+		echo wp_kses_post( $args['before_title'] ) . esc_html( apply_filters( 'widget_title', $title, $instance, $this->id_base ) ) . wp_kses_post( $args['after_title'] );
 
 		if ( empty( $filtered ) ) {
 			echo '<p class="efc-empty">' . esc_html__( 'No upcoming events.', 'event-feed-calendar' ) . '</p>';
 		} else {
 			echo '<ul class="efc-widget-list">';
 			foreach ( $filtered as $id ) {
-				$row = EFC_Calendar::event_row( $id );
+				$row = Event_Feed_Calendar::event_row( $id );
 				?>
 				<li>
 					<a href="<?php echo esc_url( $row['url'] ); ?>"><?php echo esc_html( $row['title'] ); ?></a>
@@ -55,12 +56,12 @@ final class EFC_Upcoming_Widget extends WP_Widget {
 				<?php
 			}
 			echo '</ul>';
-			$archive = get_post_type_archive_link( EFC_Post_Types::PTYPE );
+			$archive = get_post_type_archive_link( Event_Feed_Calendar_Post_Types::PTYPE );
 			if ( $archive ) {
 				echo '<p class="efc-widget-more"><a href="' . esc_url( $archive ) . '">' . esc_html__( 'View calendar &rarr;', 'event-feed-calendar' ) . '</a></p>';
 			}
 		}
-		echo $args['after_widget'];
+		echo wp_kses_post( $args['after_widget'] );
 	}
 
 	public function form( $instance ) {

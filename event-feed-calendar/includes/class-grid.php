@@ -10,7 +10,7 @@
  *                     of the last covered day (inclusive display form).
  */
 
-final class EFC_Grid {
+final class Event_Feed_Calendar_Grid {
 
 	/**
 	 * Covered day range for an event.

@@ -372,8 +372,11 @@ msgstr "Bekreftede deltakere"
 msgid "Disable attendance confirmations"
 msgstr "Slå av påmelding til aktiviteter"
 
-msgid "Disable forecasts from MET Norway and Kartverket for public coordinates"
-msgstr "Slå av varsler fra MET Norway og Kartverket for offentlige koordinater"
+msgid "Forecasts"
+msgstr "Vær og tidevann"
+
+msgid "Enable weather and tide forecasts"
+msgstr "Slå på vær- og tidevannsvarsler"
 
 msgid "Each new event"
 msgstr "Hver ny aktivitet"
@@ -473,3 +476,39 @@ msgstr "Vis flere aktiviteter"
 
 msgid "Explicit cancellations apply immediately. Past events stay published if missing. Future events must be missing from two complete, nonempty imports."
 msgstr "Avlysninger behandles med en gang. Tidligere aktiviteter forblir publisert selv om de mangler i kilden. Kommende aktiviteter må mangle i to fullstendige importer med innhold."
+
+msgid "For eligible events, your server sends coordinates and the site URL to MET Norway and Kartverket. Tide requests include the event date."
+msgstr "For aktuelle aktiviteter sender serveren koordinatene og nettadressen til nettstedet til Meteorologisk institutt og Kartverket. Kartverket får også datoen for aktiviteten."
+
+msgid "This edition imports ICS only. Website and Facebook sources are paused. Saved sources and existing events are preserved."
+msgstr "Denne utgaven importerer bare ICS. Import fra nettsider og Facebook er satt på pause. Lagrede kilder og eksisterende aktiviteter beholdes."
+
+msgid "Enter a direct ICS link. Saving schedules requests from your server to the listed hosts. Keep private feed links confidential."
+msgstr "Skriv inn en direkte ICS-lenke. Når du lagrer, henter serveren kalenderne fra de angitte nettstedene med faste mellomrom. Hold private lenker hemmelige."
+
+msgid "Your server contacts this source once to preview events without saving them."
+msgstr "Serveren kontakter denne kilden for å forhåndsvise aktivitetene uten å lagre dem."
+
+msgid "Settings saved. Active sources: %d."
+msgstr "Innstillingene er lagret. Aktive kilder: %d."
+
+msgid "No active sources."
+msgstr "Ingen aktive kilder."
+
+msgid "Some lines were not recognized. Check the source format."
+msgstr "Noen linjer ble ikke gjenkjent. Kontroller formatet på kildene."
+
+msgid "This source type is unavailable in this build."
+msgstr "Denne kildetypen er ikke tilgjengelig i denne utgaven."
+
+msgid "Could not fetch the feed. Check that the URL is accessible from this site."
+msgstr "Kunne ikke hente kalenderen. Kontroller at nettstedet har tilgang til nettadressen."
+
+msgid "Expected a complete iCalendar file."
+msgstr "Forventet en fullstendig iCalendar-fil."
+
+msgid "The feed exceeds the 5 MiB download limit."
+msgstr "Kalenderen er større enn nedlastingsgrensen på 5 MiB."
+
+msgid "The feed returned an empty response."
+msgstr "Kalenderkilden ga et tomt svar."

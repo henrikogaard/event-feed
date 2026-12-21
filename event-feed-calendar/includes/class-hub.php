@@ -2,7 +2,7 @@
 /** Event participation and place information. */
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-final class EFC_Hub {
+final class Event_Feed_Calendar_Hub {
 	public static function open( $id ) {
 		$post = $id > 0 ? get_post( $id ) : null;
 		return $post && 'ef_event' === $post->post_type && 'publish' === $post->post_status && '' === $post->post_password
@@ -10,7 +10,7 @@ final class EFC_Hub {
 	}
 
 	public static function can_join( $id ) {
-		$s = EFC_Plugin::settings();
+		$s = Event_Feed_Calendar_Plugin::settings();
 		return $s['email_alerts'] && ! $s['disable_rsvp'] && self::open( $id );
 	}
 
@@ -21,6 +21,10 @@ final class EFC_Hub {
 		$leave = bin2hex( random_bytes( 32 ) );
 		$pending['leave'] = hash( 'sha256', $leave );
 		if ( ! set_transient( $transient, $pending, DAY_IN_SECONDS ) ) return false;
+		// Index opaque IDs so uninstall can remove pending RSVPs from external caches.
+		if ( wp_using_ext_object_cache() ) {
+			update_option( 'efc_booking_ref_' . $key, time() + DAY_IN_SECONDS, false );
+		}
 		$base = get_post_type_archive_link( 'ef_event' ) . '#efc-';
 		$token = '=' . $event . '.' . $id . '.';
 		$subject = __( 'Confirm attendance', 'event-feed-calendar' ) . ' — ' . sanitize_text_field( get_the_title( $event ) );
@@ -29,8 +33,14 @@ final class EFC_Hub {
 			. "\n" . $base . 'attend' . $token . $code . "\n\n" . __( 'Withdraw my RSVP', 'event-feed-calendar' )
 			. "\n" . $base . 'leave' . $token . $leave;
 		if ( wp_mail( $pending['email'], $subject, $body ) ) return true;
-		delete_transient( $transient );
+		self::forget_booking( $key );
 		return false;
+	}
+
+	public static function forget_booking( $key ) {
+		$removed = delete_transient( 'efc_booking_' . $key );
+		delete_option( 'efc_booking_ref_' . $key );
+		return $removed;
 	}
 
 	public static function respond( $mode, $code ) {
@@ -44,8 +54,8 @@ final class EFC_Hub {
 		}
 		$booking = 'efc_booking_' . $key;
 		$row = get_transient( $booking );
-		if ( ! $row || ! self::can_join( (int) $m[1] ) || $row['generation'] !== EFC_Plugin::settings()['email_alerts']
-			|| ! hash_equals( $row['proof'], $proof ) || ! delete_transient( $booking ) ) return 'invalid';
+		if ( ! $row || ! self::can_join( (int) $m[1] ) || $row['generation'] !== Event_Feed_Calendar_Plugin::settings()['email_alerts']
+			|| ! hash_equals( $row['proof'], $proof ) || ! self::forget_booking( $key ) ) return 'invalid';
 		return add_option( $guest, array( 'email' => $row['email'], 'leave' => $row['leave'] ), '', false ) ? 'attending' : 'invalid';
 	}
 
@@ -60,9 +70,19 @@ final class EFC_Hub {
 	}
 
 	public static function cleanup() {
+		global $wpdb;
 		foreach ( self::guest_keys( '' ) as $key ) {
 			$id = (int) explode( '_', $key )[2];
-			if ( (int) get_post_meta( $id, '_ef_end_ts', true ) < time() - 30 * DAY_IN_SECONDS ) delete_option( $key );
+			$end = get_post_meta( $id, '_ef_end_ts', true ) ?: get_post_meta( $id, '_ef_start_ts', true );
+			if ( (int) $end < time() - 30 * DAY_IN_SECONDS ) delete_option( $key );
+		}
+		// Cached requests expire automatically, but their index entries are options.
+		$expired = $wpdb->get_col( $wpdb->prepare(
+			"SELECT option_name FROM $wpdb->options WHERE (option_name LIKE %s OR option_name LIKE %s) AND option_value < %d",
+			$wpdb->esc_like( 'efc_pending_ref_' ) . '%', $wpdb->esc_like( 'efc_booking_ref_' ) . '%', time()
+		) );
+		foreach ( $expired as $name ) {
+			delete_option( $name );
 		}
 	}
 
@@ -106,15 +126,17 @@ final class EFC_Hub {
 
 	private static function fetch( $url ) {
 		$response = wp_safe_remote_get( $url, array(
-			'timeout' => 3, 'limit_response_size' => 524288, 'user-agent' => 'EventFeedCalendar/' . EFC_VERSION . ' (' . home_url() . ')',
+			'timeout' => 3, 'limit_response_size' => 524288, 'user-agent' => 'EventFeedCalendar/' . EVENT_FEED_CALENDAR_VERSION . ' (' . home_url() . ')',
 		) );
 		return 200 === wp_remote_retrieve_response_code( $response ) ? wp_remote_retrieve_body( $response ) : '';
 	}
 
 	public static function conditions( $id ) {
+		// Legacy installations had weather on by default. Require explicit consent on upgrade too.
+		if ( empty( Event_Feed_Calendar_Plugin::settings()['enable_conditions'] ) ) return array();
 		$point = self::point( $id );
 		$start = (int) get_post_meta( $id, '_ef_start_ts', true );
-		if ( ! $point || ! self::open( $id ) || EFC_Plugin::settings()['disable_conditions'] || $start > time() + 9 * DAY_IN_SECONDS ) return array();
+		if ( ! $point || ! self::open( $id ) || $start > time() + 9 * DAY_IN_SECONDS ) return array();
 		$pos = sprintf( 'lat=%.4F&lon=%.4F', $point[0], $point[1] );
 		$key = 'efc_conditions_' . md5( $pos . $start . wp_timezone_string() . get_locale() );
 		$cached = get_transient( $key );
@@ -141,7 +163,7 @@ final class EFC_Hub {
 			$levels = array();
 			if ( $xml && class_exists( 'DOMDocument' ) ) {
 				$doc = new DOMDocument();
-				if ( @$doc->loadXML( $xml, LIBXML_NONET ) ) {
+				if ( $doc->loadXML( $xml, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING ) ) {
 					foreach ( $doc->getElementsByTagName( 'waterlevel' ) as $level ) {
 						$t = strtotime( $level->getAttribute( 'time' ) );
 						$flag = $level->getAttribute( 'flag' );

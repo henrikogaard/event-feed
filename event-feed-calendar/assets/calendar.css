@@ -520,7 +520,8 @@ section.efc-list { padding: 0; margin: 0; }
 .efc-toolbar svg, .efc-row svg { flex: none; display: inline-block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .efc-kinds svg { position: absolute; left: 10px; top: 12px; pointer-events: none; }
 .efc-toolbar .efc-kinds select, .efc-find > summary, .efc-wrap .efc-load a.next { background: white; border: 1px solid #cedbe5; border-radius: 10px; text-decoration: none; color: #294762; line-height: 22px; font-family: inherit; font-size: 15px; font-weight: 550; padding: 8px 14px; }
-.efc-toolbar .efc-kinds select { padding: 0 12px 0 34px; max-width: 100%; height: 42px; text-overflow: ellipsis; }
+.efc-toolbar .efc-kinds select { -webkit-appearance: none; appearance: none; padding: 0 32px 0 36px; max-width: 100%; height: 42px; text-overflow: ellipsis; }
+.efc-kinds::after { content: ""; position: absolute; top: 16px; right: 14px; width: 6px; height: 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); pointer-events: none; }
 .efc-toolbar .efc-viewswitch, .efc-channels { border-radius: 10px; background: #edf2f6; gap: 0; margin: 0 0 0 auto; padding: 3px; }
 .efc-toolbar .efc-viewswitch a, .efc-follow .efc-channels button { display: flex; gap: 7px; justify-content: center; align-items: center; background: transparent; color: #425d75; font-size: 15px; font-weight: 600; border: 0; padding: 7px 12px; min-height: 36px; border-radius: 8px; }
 .efc-toolbar .efc-viewswitch a[aria-current], .efc-toolbar .efc-viewswitch a:hover, .efc-follow .efc-channels button[aria-pressed=true] { background: white; color: #1059af; box-shadow: 0 1px 3px #10344c25; }

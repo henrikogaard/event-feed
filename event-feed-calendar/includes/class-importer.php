@@ -19,26 +19,39 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-final class EFC_Importer {
+final class Event_Feed_Calendar_Importer {
 
 	const OPT_STATE = 'efc_state';
 	const OPT_LOG   = 'efc_log';
+	const MAX_FEED_BYTES = 5242880;
 
 	/** @var array<string, int> Recent series lookups within the current run. */
 	private static $series_cache = array();
 
+	/** Never put a private subscription path or query in a report. */
+	public static function source_label( array $feed ) {
+		return wp_parse_url( $feed['url'], PHP_URL_HOST ) . ' / ' . $feed['id'];
+	}
+
+	private static function supports_source( array $feed ) {
+		return 'ics' === $feed['type'] || ( Event_Feed_Calendar_Plugin::supports_scraping() && Event_Feed_Calendar_Web_Sources::supports( $feed['type'] ) );
+	}
+
 	/**
-	 * Import all configured sources (ICS feeds, Facebook pages, websites).
+	 * Import all sources supported by this build.
 	 * Returns a per-source report.
 	 *
-	 * @return array[] Each entry: { url, category, summary }
+	 * @return array[] Each entry: { label, category, summary }
 	 */
 	public static function run_feeds( $manual = false ) {
 		$reports  = array();
-		$settings = EFC_Plugin::settings();
-		foreach ( EFC_Plugin::get_feeds() as $feed ) {
+		$settings = Event_Feed_Calendar_Plugin::settings();
+		foreach ( Event_Feed_Calendar_Plugin::get_feeds() as $feed ) {
+			if ( ! self::supports_source( $feed ) ) {
+				continue;
+			}
 			$report = array(
-				'url'      => $feed['url'],
+				'label'    => self::source_label( $feed ),
 				'category' => $feed['category'],
 				'summary'  => array(),
 			);
@@ -47,7 +60,8 @@ final class EFC_Importer {
 			$source = self::source_occurrences( $feed, $warnings, false, $manual );
 
 			if ( null !== $source['error'] ) {
-				self::log( 'Source failed (' . $feed['id'] . '): ' . $source['error'], 'error' );
+				/* translators: 1: source ID, 2: error message. */
+				self::log( sprintf( __( 'Source %1$s failed. %2$s', 'event-feed-calendar' ), $feed['id'], $source['error'] ), 'error' );
 				$report['summary'] = array( 'ok' => 0, 'error' => $source['error'] );
 				self::save_feed_state( $feed['id'], array(), $report['summary'], true );
 				$reports[] = $report;
@@ -80,7 +94,7 @@ final class EFC_Importer {
 	 *
 	 * @param array    $feed     { type, url, config, category }
 	 * @param string[] $warnings Collected warnings (written back).
-	 * @param bool     $preview  Preview mode caps Facebook sub-requests (8 instead of 40).
+	 * @param bool     $preview  Preview mode limits follow-up requests.
 	 * @return array { error, occurrences, calendar_name, truncated }
 	 */
 	public static function source_occurrences( array $feed, array &$warnings = array(), $preview = false, $manual = false ) {
@@ -90,7 +104,11 @@ final class EFC_Importer {
 			'calendar_name' => null,
 			'truncated'     => false,
 		);
-		$settings = EFC_Plugin::settings();
+		if ( ! self::supports_source( $feed ) ) {
+			$result['error'] = __( 'This source type is unavailable in this build.', 'event-feed-calendar' );
+			return $result;
+		}
+		$settings = Event_Feed_Calendar_Plugin::settings();
 		$utc = new DateTimeZone( 'UTC' );
 		$opts = array(
 			'default_tz'   => wp_timezone(),
@@ -104,106 +122,43 @@ final class EFC_Importer {
 			$result['error'] = $resp->get_error_message();
 			return $result;
 		}
-		$code = (int) wp_remote_retrieve_response_code( $resp );
 		$body = (string) wp_remote_retrieve_body( $resp );
-		if ( 200 !== $code ) {
-			$result['error'] = 'HTTP ' . $code;
-			return $result;
-		}
-
-		if ( 'fb' === $feed['type'] ) {
-			$by_key = array();
-			foreach ( EFC_Facebook::parse( $body, $opts, $warnings ) as $o ) {
-				$by_key[ $o['key'] ] = $o;
-			}
-			$ids = EFC_Facebook::extract_event_ids( $body );
-			$limit = $preview ? 8 : 40;
-			$result['truncated'] = count( $ids ) > $limit;
-			$ids = array_slice( $ids, 0, $limit );
-			foreach ( $ids as $id ) {
-				usleep( 150000 );
-				$resp = self::fetch( 'https://www.facebook.com/events/' . $id . '/' );
-				if ( is_wp_error( $resp ) || 200 !== (int) wp_remote_retrieve_response_code( $resp ) ) {
-					$result['truncated'] = true;
-					continue;
-				}
-				$children = EFC_Facebook::parse( (string) wp_remote_retrieve_body( $resp ), $opts, $warnings );
-				if ( ! $children ) {
-					$result['truncated'] = true;
-				}
-				foreach ( $children as $o ) {
-					$by_key[ $o['key'] ] = $o;
-				}
-			}
-			$result['occurrences'] = array_values( $by_key );
-			$result['truncated'] = $result['truncated'] || ! empty( $warnings );
-			if ( empty( $result['occurrences'] ) ) {
-				$result['error'] = self::facebook_dead_end( $body );
+		if ( 'ics' !== $feed['type'] ) {
+			$result = Event_Feed_Calendar_Web_Sources::parse( $feed, $body, $opts, $preview );
+			if ( $result['truncated'] ) {
+				$warnings[] = __( 'Some events on this page could not be read.', 'event-feed-calendar' );
 			}
 			return $result;
 		}
 
-		if ( 'html' === $feed['type'] ) {
-			if ( '' === trim( $body ) ) {
-				$result['error'] = 'Empty response body.';
-				return $result;
-			}
-			$config = isset( $feed['config'] ) && is_array( $feed['config'] ) ? $feed['config'] : array();
-			$result['occurrences'] = EFC_Scraper::parse( $body, $feed['url'], $config, $opts, $warnings );
-			$result['truncated'] = ! empty( $warnings );
-			if ( empty( $result['occurrences'] ) ) {
-				$result['error'] = 'No events found. Pages with schema.org JSON-LD are supported automatically; for others add a JSON selector config to the source line.';
-			}
-			return $result;
-		}
-
-		// Default: ICS.
-		if ( '' === trim( $body ) ) {
-			$result['error'] = 'Empty response body.';
-			return $result;
-		}
-		$parsed = EFC_ICS_Parser::parse( $body, array(
+		$parsed = Event_Feed_Calendar_ICS_Parser::parse( $body, array(
 			'default_tz'   => $opts['default_tz'],
 			'window_start' => $opts['window_start'],
 			'window_end'   => $opts['window_end'],
 		) );
 		if ( null !== $parsed['error'] ) {
-			$result['error'] = $parsed['error'];
+			$result['error'] = __( 'Expected a complete iCalendar file.', 'event-feed-calendar' );
 			return $result;
 		}
-		foreach ( $parsed['warnings'] as $w ) {
-			$warnings[] = $w;
+		// Detailed parser messages can contain private feed data.
+		if ( $parsed['warnings'] ) {
+			$warnings[] = __( 'Some iCalendar data could not be read.', 'event-feed-calendar' );
 		}
-		$result['occurrences']   = $parsed['occurrences'];
-		if ( $manual && $settings['image_hosts'] && ! $preview && ! $parsed['truncated'] ) {
-			$history = EFC_ICS_Parser::parse( $body, array(
+		$result['occurrences'] = $parsed['occurrences'];
+		$result['truncated'] = self::incomplete( $parsed );
+		if ( $manual && $settings['image_hosts'] && ! $preview && ! $result['truncated'] ) {
+			$history = Event_Feed_Calendar_ICS_Parser::parse( $body, array(
 				'default_tz' => wp_timezone(),
 				'window_start' => $opts['now']->modify( '-1 year' ),
 				'window_end' => $opts['window_start']->modify( '-1 second' ),
 			) );
-			$result['history'] = $history['occurrences'];
-		}
-		$result['calendar_name'] = $parsed['calendar_name'];
-		$result['truncated'] = self::incomplete( $body, $parsed );
-		$result['snapshot'] = self::snapshot_id( $body );
-		return $result;
-	}
-
-	/**
-	 * Human-readable explanation when a Facebook source yields nothing.
-	 *
-	 * @param string $body
-	 * @return string
-	 */
-	private static function facebook_dead_end( $body ) {
-		$lower = strtolower( (string) $body );
-		$wall_markers = array( 'must log in', 'loginpage', 'log into facebook', 'you must be logged in', 'login to continue' );
-		foreach ( $wall_markers as $marker ) {
-			if ( false !== strpos( $lower, $marker ) ) {
-				return 'No public events found - Facebook served a login wall. Logged-out scraping is blocked for this URL; use the ICS feed from your external Facebook scraper instead (list it as a normal ics source).';
+			if ( null === $history['error'] && ! self::incomplete( $history ) ) {
+				$result['history'] = $history['occurrences'];
 			}
 		}
-		return 'No public events found on that Facebook URL.';
+		$result['calendar_name'] = $parsed['calendar_name'];
+		$result['snapshot'] = $parsed['snapshot'];
+		return $result;
 	}
 
 	/**
@@ -220,13 +175,17 @@ final class EFC_Importer {
 	public static function import_content( $ics, $feed_id, $category, array $settings, $sweep = true ) {
 		$utc = new DateTimeZone( 'UTC' );
 		$now = new DateTimeImmutable( 'now', $utc );
-		$parsed = EFC_ICS_Parser::parse( $ics, array(
+		$parsed = Event_Feed_Calendar_ICS_Parser::parse( $ics, array(
 			'default_tz'   => wp_timezone(),
 			'window_start' => $now->modify( '-' . max( 0, (int) $settings['backfill_days'] ) . ' days' ),
 			'window_end'   => $now->modify( '+' . max( 1, (int) $settings['horizon_months'] ) . ' months' ),
 		) );
 		if ( null !== $parsed['error'] ) {
-			self::log( 'Parse error: ' . $parsed['error'], 'error' );
+			$error = __( 'Expected a complete iCalendar file.', 'event-feed-calendar' );
+			self::log( $error, 'error' );
+			if ( $sweep ) {
+				self::save_feed_state( $feed_id, array(), array( 'ok' => 0, 'error' => $error ), true );
+			}
 			return array(
 				'ok'      => 0,
 				'total'   => 0,
@@ -235,29 +194,23 @@ final class EFC_Importer {
 				'skipped' => 0,
 				'removed' => 0,
 				'errors'  => 0,
-				'error'   => $parsed['error'],
+				'error'   => $error,
 			);
 		}
-		foreach ( $parsed['warnings'] as $w ) {
-			self::log( $w, 'warning' );
+		if ( $parsed['warnings'] ) {
+			self::log( __( 'Some iCalendar data could not be read.', 'event-feed-calendar' ), 'warning' );
 		}
-		return self::import_parsed( $parsed['occurrences'], self::incomplete( $ics, $parsed ), $parsed['calendar_name'], $feed_id, $category, $settings, $sweep, self::snapshot_id( $ics ) );
+		return self::import_parsed( $parsed['occurrences'], self::incomplete( $parsed ), $parsed['calendar_name'], $feed_id, $category, $settings, $sweep, $parsed['snapshot'] );
 	}
 
-	private static function incomplete( $body, $parsed ) {
-		return $parsed['truncated'] || ! empty( $parsed['warnings'] )
-			|| preg_match( '/^X-EFC-PARTIAL:TRUE\s*$/mi', $body )
-			|| ! preg_match( '/^END:VCALENDAR\s*$/mi', $body );
-	}
-
-	private static function snapshot_id( $body ) {
-		return preg_match( '/^X-EFC-SNAPSHOT:(\d+)\s*$/mi', $body, $match ) ? $match[1] : '';
+	private static function incomplete( array $parsed ) {
+		return $parsed['truncated'] || ! empty( $parsed['warnings'] );
 	}
 
 	/**
 	 * Shared import pipeline for parsed occurrences from any source type.
 	 *
-	 * @param array  $occurrences  Parser payload shapes (ICS, scraper, Facebook).
+	 * @param array  $occurrences  Parsed event instances.
 	 * @param bool   $truncated    True when the source flagged truncation.
 	 * @param string $calendar_name Optional calendar name (category fallback).
 	 * @param string $feed_id
@@ -279,9 +232,9 @@ final class EFC_Importer {
 			'error'    => '',
 		);
 
-		if ( ! post_type_exists( EFC_Post_Types::PTYPE ) ) {
+		if ( ! post_type_exists( Event_Feed_Calendar_Post_Types::PTYPE ) ) {
 			$summary['ok']    = 0;
-			$summary['error'] = 'Event post type missing.';
+			$summary['error'] = __( 'Event post type missing.', 'event-feed-calendar' );
 			self::log( $summary['error'], 'error' );
 			return $summary;
 		}
@@ -305,6 +258,15 @@ final class EFC_Importer {
 			: ( $calendar_name ? $calendar_name : $settings['category_default'] );
 
 		self::$series_cache = array();
+		// A moved single event gets a new occurrence key. Resolve it within
+		// this feed even if another plugin filters the post out of queries.
+		foreach ( $registry as $key => $post_id ) {
+			$separator = strrpos( $key, '@' );
+			if ( false !== $separator ) {
+				$uid = substr( $key, 0, $separator );
+				self::$series_cache[ $uid ] = isset( self::$series_cache[ $uid ] ) ? 0 : (int) $post_id;
+			}
+		}
 		$seen  = array();
 		$total = 0;
 
@@ -322,7 +284,7 @@ final class EFC_Importer {
 		$summary['total'] = $total;
 		if ( $summary['errors'] ) {
 			$summary['ok'] = 0;
-			$summary['error'] = 'Some events could not be saved. No missing events were removed.';
+			$summary['error'] = __( 'Some events could not be saved. No missing events were removed.', 'event-feed-calendar' );
 			$sweep = false;
 		}
 
@@ -332,7 +294,7 @@ final class EFC_Importer {
 		$previous = $state[ $feed_id ]['missing'] ?? array();
 		$hold = $truncated || ! $total;
 		if ( $sweep && $hold && $registry ) {
-			self::log( 'Empty or incomplete feed. Missing events kept.', 'warning' );
+			self::log( __( 'Empty or incomplete feed. Missing events kept.', 'event-feed-calendar' ), 'warning' );
 		}
 		$win_s = $window_start->getTimestamp();
 		$win_e = $window_end->getTimestamp();
@@ -341,8 +303,8 @@ final class EFC_Importer {
 			if ( isset( $seen[ $key ] ) || isset( $active_ids[ $post_id ] ) ) {
 				continue;
 			}
-			if ( ! $sweep ) {
-				// Manual upload: keep managing everything we ever imported.
+			if ( ! $sweep || $hold ) {
+				// Keep the registry intact across partial, empty and manual imports.
 				$seen[ $key ] = $post_id;
 				continue;
 			}
@@ -356,7 +318,7 @@ final class EFC_Importer {
 				continue;
 			}
 			$seen[ $key ] = $post_id;
-			if ( $hold || (int) get_post_meta( $post_id, '_ef_start_ts', true ) <= $now->getTimestamp() ) {
+			if ( (int) get_post_meta( $post_id, '_ef_start_ts', true ) <= $now->getTimestamp() || get_post_meta( $post_id, '_ef_removed_status', true ) ) {
 				continue;
 			}
 			if ( ! isset( $previous[ $key ] ) || ( '' !== $snapshot && $previous[ $key ] === $snapshot ) ) {
@@ -364,7 +326,9 @@ final class EFC_Importer {
 				continue;
 			}
 			if ( self::remove_post( $post_id, $settings['removal'] ) ) {
-				unset( $seen[ $key ] );
+				if ( 'trash' === $settings['removal'] ) {
+					unset( $seen[ $key ] );
+				}
 				$summary['removed']++;
 			}
 		}
@@ -389,7 +353,8 @@ final class EFC_Importer {
 		if ( $summary['ok'] && ( $total || $registry ) ) {
 			self::log(
 				sprintf(
-					'Source %1$s: %2$d events in feed - %3$d created, %4$d updated, %5$d unchanged, %6$d removed.',
+					/* translators: 1: source ID, 2: total, 3: created, 4: updated, 5: unchanged, 6: removed. */
+					__( 'Source %1$s: %2$d events in feed - %3$d created, %4$d updated, %5$d unchanged, %6$d removed.', 'event-feed-calendar' ),
 					$feed_id,
 					$total,
 					$summary['created'],
@@ -420,9 +385,12 @@ final class EFC_Importer {
 		if ( $occ['cancelled'] ) {
 			if ( isset( $registry[ $occ['key'] ] ) ) {
 				$post_id = (int) $registry[ $occ['key'] ];
+				if ( 'trash' !== $settings['removal'] ) {
+					$seen[ $occ['key'] ] = $post_id;
+				}
 				if ( self::remove_post( $post_id, $settings['removal'] ) ) {
 					unset( $registry[ $occ['key'] ] );
-					self::log( 'Removed cancelled event "' . $occ['summary'] . '".', 'info' );
+					self::log( __( 'Removed a cancelled event.', 'event-feed-calendar' ), 'info' );
 					return 'removed';
 				}
 			}
@@ -433,7 +401,7 @@ final class EFC_Importer {
 		if ( isset( $registry[ $occ['key'] ] ) ) {
 			$post_id = (int) $registry[ $occ['key'] ];
 			$post    = get_post( $post_id );
-			if ( $post && EFC_Post_Types::PTYPE === $post->post_type ) {
+			if ( $post && Event_Feed_Calendar_Post_Types::PTYPE === $post->post_type ) {
 				$existing = $post_id;
 			} else {
 				unset( $registry[ $occ['key'] ] );
@@ -477,10 +445,11 @@ final class EFC_Importer {
 	 * @return int Post id, or 0 on failure.
 	 */
 	private static function write_post( $post_id, array $occ, $feed_id, $category, array $settings, $hash ) {
+		$title = sanitize_text_field( $occ['summary'] );
 		$args = array(
-			'post_type'    => EFC_Post_Types::PTYPE,
+			'post_type'    => Event_Feed_Calendar_Post_Types::PTYPE,
 			'post_status'  => $settings['post_status'],
-			'post_title'   => '' !== trim( $occ['summary'] ) ? $occ['summary'] : '(untitled)',
+			'post_title'   => '' !== $title ? $title : __( '(untitled)', 'event-feed-calendar' ),
 			'post_content' => self::prepare_content( $occ ),
 		);
 		if ( $post_id ) {
@@ -501,7 +470,7 @@ final class EFC_Importer {
 
 		$post_id = $post_id ? wp_update_post( wp_slash( $args ), true ) : wp_insert_post( wp_slash( $args ), true );
 		if ( is_wp_error( $post_id ) || ! $post_id ) {
-			self::log( 'Could not save event "' . $occ['summary'] . '": ' . ( is_wp_error( $post_id ) ? $post_id->get_error_message() : 'unknown error' ), 'error' );
+			self::log( __( 'Could not save an imported event.', 'event-feed-calendar' ), 'error' );
 			return 0;
 		}
 		$post_id = (int) $post_id;
@@ -581,7 +550,7 @@ final class EFC_Importer {
 		$meta['_ef_created_by'] = sanitize_text_field( $occ['created_by'] ?? '' );
 		$meta['_ef_shared_by'] = sanitize_text_field( $occ['shared_by'] ?? '' );
 		$meta['_ef_image'] = esc_url_raw( $occ['image'] ?? '', array( 'https' ) );
-		$meta['_ef_url'] = esc_url_raw( $occ['url'] );
+		$meta['_ef_url'] = esc_url_raw( $occ['url'], array( 'http', 'https' ) );
 		return $meta;
 	}
 
@@ -643,7 +612,7 @@ final class EFC_Importer {
 				continue;
 			}
 			$ids = get_posts( array(
-				'post_type' => EFC_Post_Types::PTYPE, 'post_status' => 'publish', 'has_password' => false,
+				'post_type' => Event_Feed_Calendar_Post_Types::PTYPE, 'post_status' => 'publish', 'has_password' => false,
 				'fields' => 'ids', 'numberposts' => 2,
 				'meta_query' => array(
 					array( 'key' => '_ef_url', 'value' => array_unique( array( untrailingslashit( $occ['url'] ), trailingslashit( $occ['url'] ) ) ), 'compare' => 'IN' ),
@@ -750,7 +719,7 @@ final class EFC_Importer {
 	 */
 	private static function find_by_key( $full_key ) {
 		$posts = get_posts( array(
-			'post_type'              => EFC_Post_Types::PTYPE,
+			'post_type'              => Event_Feed_Calendar_Post_Types::PTYPE,
 			'post_status'            => 'any',
 			'numberposts'            => 1,
 			'fields'                 => 'ids',
@@ -759,7 +728,7 @@ final class EFC_Importer {
 			'update_post_meta_cache' => false,
 			'update_post_term_cache' => false,
 			'no_found_rows'          => true,
-			'suppress_filters'       => true,
+			'suppress_filters'       => false,
 		) );
 		return ! empty( $posts ) ? (int) $posts[0] : 0;
 	}
@@ -773,10 +742,12 @@ final class EFC_Importer {
 	 */
 	private static function find_series_single( $series, $feed_id ) {
 		if ( array_key_exists( $series, self::$series_cache ) ) {
-			return self::$series_cache[ $series ];
+			$candidate = self::$series_cache[ $series ];
+			return $candidate && Event_Feed_Calendar_Post_Types::PTYPE === get_post_type( $candidate ) && get_post_meta( $candidate, '_ef_feed', true ) === $feed_id
+				? $candidate : 0;
 		}
 		$posts = get_posts( array(
-			'post_type'              => EFC_Post_Types::PTYPE,
+			'post_type'              => Event_Feed_Calendar_Post_Types::PTYPE,
 			'post_status'            => 'any',
 			'numberposts'            => 2,
 			'fields'                 => 'ids',
@@ -785,7 +756,7 @@ final class EFC_Importer {
 			'update_post_meta_cache' => false,
 			'update_post_term_cache' => false,
 			'no_found_rows'          => true,
-			'suppress_filters'       => true,
+			'suppress_filters'       => false,
 		) );
 		$found = ( 1 === count( $posts ) ) ? (int) $posts[0] : 0;
 		if ( $found && get_post_meta( $found, '_ef_feed', true ) !== $feed_id ) {
@@ -812,7 +783,7 @@ final class EFC_Importer {
 		}
 		$created = wp_insert_term( $name, $taxonomy );
 		if ( is_wp_error( $created ) ) {
-			self::log( 'Could not create ' . $taxonomy . ' "' . $name . '": ' . $created->get_error_message(), 'error' );
+			self::log( __( 'Could not create an imported event term.', 'event-feed-calendar' ), 'error' );
 			return null;
 		}
 		$term = get_term( (int) $created['term_id'] );
@@ -833,7 +804,7 @@ final class EFC_Importer {
 	 */
 	private static function remove_post( $post_id, $mode ) {
 		$post = get_post( $post_id );
-		if ( ! $post || EFC_Post_Types::PTYPE !== $post->post_type || 'trash' === $post->post_status ) {
+		if ( ! $post || Event_Feed_Calendar_Post_Types::PTYPE !== $post->post_type || 'trash' === $post->post_status ) {
 			return false;
 		}
 		if ( 'draft' === $mode && 'draft' !== $post->post_status ) {
@@ -873,58 +844,40 @@ final class EFC_Importer {
 	}
 
 	/**
-	 * Fetch a source with a WordPress HTTP helper. Private/internal
-	 * addresses are refused unless the site itself runs locally or the
-	 * "efc_fetch_allow_private" filter opts in (defense against SSRF-ish
-	 * misconfigurations; only admins can add sources anyway).
+	 * Fetch the same bounded, validated response for previews and imports.
 	 *
 	 * @param string $url
 	 * @return array|WP_Error
 	 */
-	private static function fetch( $url ) {
+	public static function fetch( $url ) {
 		$url = preg_replace( '#^webcal://#i', 'https://', trim( $url ) );
-		if ( ! self::url_allowed( $url ) ) {
-			return new WP_Error( 'efc_blocked_url', 'Requests to private or internal addresses are blocked by the importer.' );
-		}
-		return wp_remote_get( $url, array(
-			'timeout'     => 30,
-			'redirection' => 3,
-			'user-agent'  => 'EventFeedCalendar/1.0 (+WordPress)',
+		$response = wp_safe_remote_get( $url, array(
+			'timeout'             => 30,
+			'redirection'         => 3,
+			'user-agent'          => 'EventFeedCalendar/' . EVENT_FEED_CALENDAR_VERSION . ' (+WordPress)',
+			// Read one extra byte to detect silent truncation by the HTTP transport.
+			'limit_response_size' => self::MAX_FEED_BYTES + 1,
 		) );
-	}
-
-	/**
-	 * Whether the fetcher may request this URL.
-	 *
-	 * @param string $url
-	 * @return bool
-	 */
-	private static function url_allowed( $url ) {
-		if ( apply_filters( 'efc_fetch_allow_private', false ) ) {
-			return true;
+		if ( is_wp_error( $response ) ) {
+			// Transport messages can contain a private subscription URL.
+			return new WP_Error( 'event_feed_calendar_fetch_failed', __( 'Could not fetch the feed. Check that the URL is accessible from this site.', 'event-feed-calendar' ) );
 		}
-		$host = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
-		if ( '' === $host ) {
-			return false;
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		if ( 200 !== $code ) {
+			return new WP_Error(
+				'event_feed_calendar_http_status',
+				/* translators: %d: HTTP response code. */
+				sprintf( __( 'The feed returned HTTP %d.', 'event-feed-calendar' ), $code )
+			);
 		}
-		// The site's own host is always allowed (common for local
-		// development, testing and same-origin calendars).
-		$site_host = strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
-		if ( '' !== $site_host && $host === $site_host ) {
-			return true;
+		$body = wp_remote_retrieve_body( $response );
+		if ( strlen( $body ) > self::MAX_FEED_BYTES ) {
+			return new WP_Error( 'event_feed_calendar_too_large', __( 'The feed exceeds the 5 MiB download limit.', 'event-feed-calendar' ) );
 		}
-		// Local/dev installs: allow everything so developers can test
-		// against localhost containers without touching the filter.
-		if ( '' !== $site_host && ( 'localhost' === $site_host || preg_match( '/^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/', $site_host ) ) ) {
-			return true;
+		if ( '' === trim( $body ) ) {
+			return new WP_Error( 'event_feed_calendar_empty', __( 'The feed returned an empty response.', 'event-feed-calendar' ) );
 		}
-		$ip = filter_var( $host, FILTER_VALIDATE_IP ) ? $host : gethostbyname( $host );
-		if ( ! filter_var( $ip, FILTER_VALIDATE_IP ) ) {
-			// Unresolvable: let the HTTP layer produce the real error.
-			return true;
-		}
-		// Reject loopback/link-local/private/reserved ranges otherwise.
-		return (bool) filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE );
+		return $response;
 	}
 
 	/**
