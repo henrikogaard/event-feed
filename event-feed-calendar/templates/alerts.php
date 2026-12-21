@@ -4,8 +4,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // This query parameter only selects a fixed status message after the form redirects.
-$efc_result = sanitize_key( Event_Feed_Calendar::query_text( 'efc_alert' ) );
-$efc_messages = array(
+$event_feed_calendar_result = sanitize_key( Event_Feed_Calendar::query_text( 'efc_alert' ) );
+$event_feed_calendar_messages = array(
 	'requested' => __( 'Check your inbox for a confirmation link. If already confirmed, no action is needed.', 'event-feed-calendar' ),
 	'attending' => __( 'Your attendance is confirmed. Keep your email to withdraw later.', 'event-feed-calendar' ),
 	'left' => __( 'Your RSVP has been withdrawn.', 'event-feed-calendar' ),
@@ -16,8 +16,8 @@ $efc_messages = array(
 );
 ?>
 <div id="efc-alerts">
-	<?php if ( isset( $efc_messages[ $efc_result ] ) ) : ?>
-		<p role="status" class="efc-alert-result"><?php echo esc_html( $efc_messages[ $efc_result ] ); ?></p>
+	<?php if ( isset( $event_feed_calendar_messages[ $event_feed_calendar_result ] ) ) : ?>
+		<p role="status" class="efc-alert-result"><?php echo esc_html( $event_feed_calendar_messages[ $event_feed_calendar_result ] ); ?></p>
 	<?php endif; ?>
 	<form class="efc-alert-form efc-alert-manage" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" method="post" hidden>
 		<input type="hidden" name="action" value="efc_alerts">

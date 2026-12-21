@@ -372,6 +372,9 @@ msgstr "Bekreftede deltakere"
 msgid "Disable attendance confirmations"
 msgstr "Slå av påmelding til aktiviteter"
 
+msgid "Forecasts"
+msgstr "Vær og tidevann"
+
 msgid "Enable weather and tide forecasts"
 msgstr "Slå på vær- og tidevannsvarsler"
 

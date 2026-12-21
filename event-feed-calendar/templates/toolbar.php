@@ -1,22 +1,22 @@
 <?php
 if ( ! defined( 'ABSPATH' ) ) exit;
-$efc_action = Event_Feed_Calendar::archive_url();
+$event_feed_calendar_action = Event_Feed_Calendar::archive_url();
 // Browsers replace the query string on GET submission, including plain permalink routes.
-wp_parse_str( (string) wp_parse_url( $efc_action, PHP_URL_QUERY ), $efc_route );
-$efc_route = array_diff_key( array_filter( $efc_route, 'is_string' ), array_flip( array( 'efview', 'efkind', 'efq', 'efday', 'efm', 'efp', 'efpast' ) ) );
+wp_parse_str( (string) wp_parse_url( $event_feed_calendar_action, PHP_URL_QUERY ), $event_feed_calendar_route );
+$event_feed_calendar_route = array_diff_key( array_filter( $event_feed_calendar_route, 'is_string' ), array_flip( array( 'efview', 'efkind', 'efq', 'efday', 'efm', 'efp', 'efpast' ) ) );
 ?>
 <div class="efc-toolbar">
 	<?php if ( $efc_kinds ) : ?>
-		<form class="efc-kinds" method="get" action="<?php echo esc_url( $efc_action ); ?>">
-			<?php foreach ( $efc_route + array( 'efview' => $efc_view, 'efq' => $efc_search, 'efday' => $efc_day, 'efm' => '' !== ( $efc_month ?? Event_Feed_Calendar::query_text( 'efm' ) ) ? $efc_ym : '' ) as $efc_name => $efc_value ) :
-				if ( '' === $efc_value ) continue; ?>
-				<input type="hidden" name="<?php echo esc_attr( $efc_name ); ?>" value="<?php echo esc_attr( $efc_value ); ?>">
+		<form class="efc-kinds" method="get" action="<?php echo esc_url( $event_feed_calendar_action ); ?>">
+			<?php foreach ( $event_feed_calendar_route + array( 'efview' => $efc_view, 'efq' => $efc_search, 'efday' => $efc_day, 'efm' => '' !== ( $efc_month ?? Event_Feed_Calendar::query_text( 'efm' ) ) ? $efc_ym : '' ) as $event_feed_calendar_name => $event_feed_calendar_value ) :
+				if ( '' === $event_feed_calendar_value ) continue; ?>
+				<input type="hidden" name="<?php echo esc_attr( $event_feed_calendar_name ); ?>" value="<?php echo esc_attr( $event_feed_calendar_value ); ?>">
 			<?php endforeach; ?>
 			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>
 			<select name="efkind" aria-label="<?php esc_attr_e( 'Activity type', 'event-feed-calendar' ); ?>">
 				<option value=""><?php esc_html_e( 'All events', 'event-feed-calendar' ); ?></option>
-				<?php foreach ( $efc_kinds as $efc_key => $efc_label ) : ?>
-					<option value="<?php echo esc_attr( $efc_key ); ?>" <?php selected( $efc_kind, $efc_key ); ?>><?php echo esc_html( $efc_label ); ?></option>
+				<?php foreach ( $efc_kinds as $event_feed_calendar_key => $event_feed_calendar_label ) : ?>
+					<option value="<?php echo esc_attr( $event_feed_calendar_key ); ?>" <?php selected( $efc_kind, $event_feed_calendar_key ); ?>><?php echo esc_html( $event_feed_calendar_label ); ?></option>
 				<?php endforeach; ?>
 			</select>
 			<noscript><button type="submit"><?php esc_html_e( 'Search', 'event-feed-calendar' ); ?></button></noscript>
@@ -34,9 +34,9 @@ $efc_route = array_diff_key( array_filter( $efc_route, 'is_string' ), array_flip
 	</div>
 	<details class="efc-find" <?php if ( '' !== $efc_search || $efc_day ) echo 'open'; ?>>
 		<summary aria-label="<?php esc_attr_e( 'Search events', 'event-feed-calendar' ); ?>"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></summary>
-		<form class="efc-search" action="<?php echo esc_url( $efc_action ); ?>" method="get">
-			<?php foreach ( $efc_route as $efc_name => $efc_value ) : ?>
-				<input type="hidden" name="<?php echo esc_attr( $efc_name ); ?>" value="<?php echo esc_attr( $efc_value ); ?>">
+		<form class="efc-search" action="<?php echo esc_url( $event_feed_calendar_action ); ?>" method="get">
+			<?php foreach ( $event_feed_calendar_route as $event_feed_calendar_name => $event_feed_calendar_value ) : ?>
+				<input type="hidden" name="<?php echo esc_attr( $event_feed_calendar_name ); ?>" value="<?php echo esc_attr( $event_feed_calendar_value ); ?>">
 			<?php endforeach; ?>
 			<input type="hidden" name="efview" value="list">
 			<input type="hidden" name="efkind" value="<?php echo esc_attr( $efc_kind ); ?>">

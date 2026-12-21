@@ -95,7 +95,11 @@ final class Event_Feed_Calendar_Alerts {
 				// A filled honeypot gets the normal response without queuing mail.
 				$result = 'requested';
 				if ( '' === $_POST['efc_website'] ) {
-					$email = sanitize_email( is_email( trim( wp_unslash( $_POST['efc_email'] ) ) ) ?: '' );
+					$email = sanitize_email( wp_unslash( $_POST['efc_email'] ) );
+					// Never send a message to a different address after sanitization.
+					if ( wp_slash( $email ) !== $_POST['efc_email'] ) {
+						$email = '';
+					}
 					if ( 'rsvp' === $mode ) {
 						$event = filter_var( wp_unslash( $_POST['event'] ?? 0 ), FILTER_VALIDATE_INT );
 						$result = self::request_confirmation( $email, null, (int) $event );

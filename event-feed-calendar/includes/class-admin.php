@@ -892,10 +892,15 @@ final class Event_Feed_Calendar_Admin {
 						</td>
 					</tr>
 					<tr>
-						<th scope="row"><?php esc_html_e( 'Email alerts', 'event-feed-calendar' ); ?></th>
+						<th scope="row"><?php esc_html_e( 'Forecasts', 'event-feed-calendar' ); ?></th>
 						<td>
 							<label><input type="checkbox" name="efc_enable_conditions" value="1" <?php checked( $settings['enable_conditions'] ); ?>> <?php esc_html_e( 'Enable weather and tide forecasts', 'event-feed-calendar' ); ?></label><br>
 							<p class="description"><?php esc_html_e( 'For eligible events, your server sends coordinates and the site URL to MET Norway and Kartverket. Tide requests include the event date.', 'event-feed-calendar' ); ?></p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><?php esc_html_e( 'Email alerts', 'event-feed-calendar' ); ?></th>
+						<td>
 							<label><input type="checkbox" name="efc_disable_rsvp" value="1" <?php checked( $settings['disable_rsvp'] ); ?>> <?php esc_html_e( 'Disable attendance confirmations', 'event-feed-calendar' ); ?></label><br>
 							<label><input type="checkbox" id="efc_email_alerts" name="efc_email_alerts" value="1" <?php checked( (bool) $settings['email_alerts'] ); ?>>
 								<?php esc_html_e( 'Enable public signup and email delivery for new events', 'event-feed-calendar' ); ?></label>

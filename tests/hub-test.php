@@ -8,6 +8,11 @@ $GLOBALS['wp_filter']['pre_wp_mail'][PHP_INT_MAX][] = array(
 	'function' => function ( $result, $args ) use ( &$mail ) { $mail[] = $args; return true; },
 	'accepted_args' => 2,
 );
+// Older WordPress versions fix STYLESHEETPATH while booting, before wp-load.php returns.
+$GLOBALS['wp_filter']['stylesheet_directory'][10][] = array(
+	'function' => static function () { return __DIR__ . '/fixtures'; },
+	'accepted_args' => 0,
+);
 require getenv( 'EFC_TEST_WP' ) . '/wp-load.php';
 function hub_check( $ok, $label ) {
 	echo ( $ok ? 'PASS ' : 'FAIL ' ) . $label . "\n";
@@ -71,9 +76,6 @@ $settings['notice_times'] = "Wednesday|18.00\nSunday|11.00";
 $settings['notice_text'] = 'Schedule subject to confirmation.';
 $settings['notice_art'] = 'diving';
 update_option( Event_Feed_Calendar_Plugin::OPT_SETTINGS, $settings );
-// Keep the test independent of the installed theme and its header/footer side effects.
-add_filter( 'stylesheet_directory', static function () { return __DIR__ . '/fixtures'; } );
-if ( function_exists( 'wp_set_template_globals' ) ) wp_set_template_globals();
 function hub_render( $view ) {
 	global $post;
 	ob_start();

@@ -110,8 +110,13 @@ final class Event_Feed_Calendar_Subscribers {
 				exit;
 			}
 			$view = 'pending';
-			$email = is_string( $_POST['email'] ?? null ) ? sanitize_email( is_email( trim( wp_unslash( $_POST['email'] ) ) ) ?: '' ) : false;
-			$result = Event_Feed_Calendar_Alerts::request_confirmation( $email );
+			$result = 'invalid';
+			if ( is_string( $_POST['email'] ?? null ) ) {
+				$email = sanitize_email( wp_unslash( $_POST['email'] ) );
+				if ( wp_slash( $email ) === $_POST['email'] ) {
+					$result = Event_Feed_Calendar_Alerts::request_confirmation( $email );
+				}
+			}
 		}
 		wp_safe_redirect( add_query_arg( 'result', $result, self::url( $view ) ), 303 );
 		exit;

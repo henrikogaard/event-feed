@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import io
+import re
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
@@ -52,6 +53,25 @@ FULL_ONLY = (
 )
 
 
+def check_metadata(edition, version):
+    header = (edition / f"{SLUG}.php").read_text(encoding="utf-8")
+    readme = (edition / "readme.txt").read_text(encoding="utf-8")
+    for expected, document in (
+        (f" * Version: {version}", header),
+        (f"define( 'EVENT_FEED_CALENDAR_VERSION', '{version}' );", header),
+        (f" * Text Domain: {SLUG}", header),
+        (f"Stable tag: {version}", readme),
+        (f"= {version} =", readme),
+    ):
+        if expected not in document.splitlines():
+            raise ValueError(f"{edition} is missing {expected!r}")
+    if ("Update URI:" in header) != (edition == SOURCE):
+        raise ValueError("Only the standalone plugin should override the WordPress.org update URI")
+    for module in FULL_ONLY:
+        if (module in header) != (edition == SOURCE):
+            raise ValueError(f"Unexpected loader configuration for {module} in {edition}")
+
+
 def package(edition):
     files = {name: SOURCE / name for name in COMMON}
     if edition == SOURCE:
@@ -69,13 +89,32 @@ def package(edition):
     return output.getvalue()
 
 
+def verify(path, data):
+    # Compare the actual contents even when two systems use different zlib versions.
+    with ZipFile(path) as actual, ZipFile(io.BytesIO(data)) as expected:
+        if sorted(actual.namelist()) != sorted(expected.namelist()):
+            raise ValueError(f"Unexpected files in {path}")
+        for name in expected.namelist():
+            if actual.read(name) != expected.read(name):
+                raise ValueError(f"Outdated file {name} in {path}")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="Repository root or staging directory")
-    output = parser.parse_args().output
+    parser.add_argument("--check", action="store_true", help="Verify existing ZIPs without writing")
+    args = parser.parse_args()
+    output = args.output
+    header = (SOURCE / f"{SLUG}.php").read_text(encoding="utf-8")
+    version = re.search(r"^ \* Version: (\S+)$", header, re.MULTILINE).group(1)
+    for edition in (SOURCE, DIRECTORY):
+        check_metadata(edition, version)
     for edition, folder in [(SOURCE, output), (DIRECTORY, output / DIRECTORY.relative_to(ROOT))]:
-        folder.mkdir(parents=True, exist_ok=True)
         path = folder / f"{SLUG}.zip"
         data = package(edition)
-        path.write_bytes(data)
-        print(hashlib.sha256(data).hexdigest(), path)
+        if args.check:
+            verify(path, data)
+        else:
+            folder.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        print(hashlib.sha256(path.read_bytes()).hexdigest(), path)
