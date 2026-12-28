@@ -26,19 +26,19 @@ function mail_token( $mail, $action ) {
 }
 function test_post( $mode, $value, $nonce = true, $method = 'POST', $website = '' ) {
 	$_POST = array(
-		'efc_mode'    => $mode,
-		'efc_website' => $website,
-		'efc_email'   => $value,
-		'efc_code'    => $value,
-		'_efc_signup' => $nonce ? wp_create_nonce( 'efc_signup' ) : '',
+		'libreevents_mode'    => $mode,
+		'libreevents_website' => $website,
+		'libreevents_email'   => $value,
+		'libreevents_code'    => $value,
+		'_libreevents_signup' => $nonce ? wp_create_nonce( 'libreevents_signup' ) : '',
 	);
 	if ( null === $website ) {
-		unset( $_POST['efc_website'] );
+		unset( $_POST['libreevents_website'] );
 	}
 	$_REQUEST = $_POST;
 	$_SERVER['REQUEST_METHOD'] = $method;
 	try {
-		do_action( 'admin_post_nopriv_efc_alerts' );
+		do_action( 'admin_post_nopriv_libreevents_alerts' );
 	} catch ( RuntimeException $redirect ) {
 		$_POST = $_REQUEST = array();
 		return $redirect->getMessage();
@@ -46,48 +46,48 @@ function test_post( $mode, $value, $nonce = true, $method = 'POST', $website = '
 	return '';
 }
 function set_alerts( $enabled ) {
-	$_POST = array( 'efc_save_settings' => '1', '_efc_nonce' => wp_create_nonce( 'efc_settings' ) );
+	$_POST = array( 'libreevents_save_settings' => '1', '_libreevents_nonce' => wp_create_nonce( 'libreevents_settings' ) );
 	if ( $enabled ) {
-		$_POST['efc_email_alerts'] = '1';
+		$_POST['libreevents_email_alerts'] = '1';
 	}
 	$_REQUEST = $_POST;
 	try {
-		Event_Feed_Calendar_Admin::maybe_save_settings();
+		LibreEvents_Calendar_Admin::maybe_save_settings();
 	} catch ( RuntimeException $redirect ) {
 		$_POST = $_REQUEST = array();
 	}
-	return Event_Feed_Calendar_Plugin::settings()['email_alerts'];
+	return LibreEvents_Calendar_Plugin::settings()['email_alerts'];
 }
 function future_event( $extra = array() ) {
 	return wp_insert_post( $extra + array(
-		'post_type' => 'ef_event', 'post_title' => 'Public walk', 'post_status' => 'publish',
-		'meta_input' => array( '_ef_start_ts' => time() + DAY_IN_SECONDS, '_ef_start_local' => gmdate( 'Y-m-d H:i:s', time() + DAY_IN_SECONDS ) ),
+		'post_type' => 'libreevents_event', 'post_title' => 'Public walk', 'post_status' => 'publish',
+		'meta_input' => array( '_libreevents_start_ts' => time() + DAY_IN_SECONDS, '_libreevents_start_local' => gmdate( 'Y-m-d H:i:s', time() + DAY_IN_SECONDS ) ),
 	) );
 }
 function run_alert( $id ) {
-	$event = wp_get_scheduled_event( 'efc_notify', array( $id ) );
+	$event = wp_get_scheduled_event( 'libreevents_notify', array( $id ) );
 	if ( $event ) {
-		wp_unschedule_event( $event->timestamp, 'efc_notify', $event->args );
-		do_action( 'efc_notify', $id );
+		wp_unschedule_event( $event->timestamp, 'libreevents_notify', $event->args );
+		do_action( 'libreevents_notify', $id );
 	}
 }
 add_filter( 'wp_redirect', function ( $url ) {
 	throw new RuntimeException( $url );
 } );
-check_alert( has_action( 'admin_post_nopriv_efc_alerts' ), 'signup endpoint registered' );
-$settings = Event_Feed_Calendar_Plugin::defaults();
-update_option( Event_Feed_Calendar_Plugin::OPT_SETTINGS, $settings );
+check_alert( has_action( 'admin_post_nopriv_libreevents_alerts' ), 'signup endpoint registered' );
+$settings = LibreEvents_Calendar_Plugin::defaults();
+update_option( LibreEvents_Calendar_Plugin::OPT_SETTINGS, $settings );
 $address = 'subscriber@example.test';
 wp_set_current_user( 1 );
 $accept_mail = false;
-check_alert( false !== strpos( sample_alert(), 'efc_test_mail=failed' ) && 1 === count( $messages )
-	&& false !== strpos( $messages[0]['message'], get_post_type_archive_link( Event_Feed_Calendar_Post_Types::PTYPE ) ), 'empty calendar uses archive link and rejected mail is reported' );
+check_alert( false !== strpos( sample_alert(), 'libreevents_test_mail=failed' ) && 1 === count( $messages )
+	&& false !== strpos( $messages[0]['message'], get_post_type_archive_link( LibreEvents_Calendar_Post_Types::PTYPE ) ), 'empty calendar uses archive link and rejected mail is reported' );
 $messages = array();
 $accept_mail = true;
 wp_set_current_user( 0 );
 test_post( 'signup', $address );
 $previous = future_event();
-check_alert( ! $messages && ! wp_next_scheduled( 'efc_notify', array( $previous ) ), 'default off prevents signup and publication mail' );
+check_alert( ! $messages && ! wp_next_scheduled( 'libreevents_notify', array( $previous ) ), 'default off prevents signup and publication mail' );
 add_filter( 'wp_die_handler', function () {
 	return function () {
 		throw new RuntimeException( 'denied' );
@@ -96,12 +96,12 @@ add_filter( 'wp_die_handler', function () {
 function sample_alert( $method = 'POST', $valid = true ) {
 	$_SERVER['REQUEST_METHOD'] = $method;
 	$_POST = array(
-		'_efc_test_nonce' => $valid ? wp_create_nonce( 'efc_test_alert' ) : '',
+		'_libreevents_test_nonce' => $valid ? wp_create_nonce( 'libreevents_test_alert' ) : '',
 		'email'           => 'other@example.test',
 	);
 	$_REQUEST = $_POST;
 	try {
-		do_action( 'admin_post_efc_test_alert' );
+		do_action( 'admin_post_libreevents_test_alert' );
 	} catch ( RuntimeException $response ) {
 		return $response->getMessage();
 	} finally {
@@ -109,17 +109,17 @@ function sample_alert( $method = 'POST', $valid = true ) {
 	}
 	return '';
 }
-check_alert( has_action( 'admin_post_efc_test_alert' ) && ! has_action( 'admin_post_nopriv_efc_test_alert' ), 'test action registered for signed-in users only' );
+check_alert( has_action( 'admin_post_libreevents_test_alert' ) && ! has_action( 'admin_post_nopriv_libreevents_test_alert' ), 'test action registered for signed-in users only' );
 check_alert( 'denied' === sample_alert() && ! $messages, 'non-admin cannot send a sample' );
 wp_set_current_user( 1 );
 check_alert( 'denied' === sample_alert( 'GET' ) && 'denied' === sample_alert( 'POST', false ) && ! $messages, 'sample requires POST and its own nonce' );
 future_event( array( 'post_password' => 'protected', 'post_title' => 'Secret walk' ) );
-check_alert( false !== strpos( sample_alert(), 'efc_test_mail=accepted' ) && 1 === count( $messages )
+check_alert( false !== strpos( sample_alert(), 'libreevents_test_mail=accepted' ) && 1 === count( $messages )
 	&& wp_get_current_user()->user_email === $messages[0]['to'], 'exactly one test goes to the current admin despite posted recipient' );
 check_alert( 0 === strpos( $messages[0]['subject'], '[TEST] ' ) && false !== strpos( $messages[0]['subject'], 'Public walk' )
 	&& false !== strpos( $messages[0]['message'], get_permalink( $previous ) )
 	&& false === strpos( $messages[0]['message'], '#efc-' ), 'clearly labelled public event sample without subscription links' );
-check_alert( ! get_option( 'efc_alert_key' ) && ! Event_Feed_Calendar_Plugin::settings()['email_alerts'] && ! wp_next_scheduled( 'efc_notify', array( $previous ) ), 'sample leaves subscriptions, settings and queue alone' );
+check_alert( ! get_option( 'libreevents_alert_key' ) && ! LibreEvents_Calendar_Plugin::settings()['email_alerts'] && ! wp_next_scheduled( 'libreevents_notify', array( $previous ) ), 'sample leaves subscriptions, settings and queue alone' );
 $messages = array();
 wp_set_current_user( 0 );
 check_alert( ! set_alerts( true ), 'anonymous users cannot enable delivery' );
@@ -127,12 +127,12 @@ wp_set_current_user( 1 );
 $generation = set_alerts( true );
 check_alert( $generation && $generation === set_alerts( true ), 'admin setting persists through unrelated saves' );
 wp_set_current_user( 0 );
-$settings = Event_Feed_Calendar_Plugin::settings();
+$settings = LibreEvents_Calendar_Plugin::settings();
 // Honeypot submissions return the same response as a normal request, without sending.
 $blocked = test_post( 'signup', 'trap@example.test', true, 'POST', 'https://example.test' );
-check_alert( ! $messages && false !== strpos( $blocked, 'efc_alert=requested' ), 'filled bot trap suppresses confirmation mail' );
+check_alert( ! $messages && false !== strpos( $blocked, 'libreevents_alert=requested' ), 'filled bot trap suppresses confirmation mail' );
 $stale = test_post( 'signup', 'cached-form@example.test', true, 'POST', null );
-check_alert( ! $messages && false !== strpos( $stale, 'efc_alert=invalid' ), 'stale signup form cannot falsely report confirmation mail sent' );
+check_alert( ! $messages && false !== strpos( $stale, 'libreevents_alert=invalid' ), 'stale signup form cannot falsely report confirmation mail sent' );
 $limited = 'limit@example.test';
 for ( $i = 1; $i <= 3; $i++ ) {
 	$_SERVER['REMOTE_ADDR'] = '192.0.2.' . ( 220 + $i );
@@ -140,7 +140,7 @@ for ( $i = 1; $i <= 3; $i++ ) {
 	$latest = mail_token( end( $messages ), 'confirm' );
 	$limited_id = substr( $latest, 0, 64 );
 	// Simulate the 15-minute cooldown elapsing between requests.
-	delete_transient( 'efc_cooldown_' . $limited_id );
+	delete_transient( 'libreevents_cooldown_' . $limited_id );
 }
 check_alert( 3 === count( $messages ), 'up to three confirmation messages allowed' );
 $_SERVER['REMOTE_ADDR'] = '192.0.2.229';
@@ -149,16 +149,16 @@ wp_set_current_user( 1 );
 manage_subscriber( 'invite', $limited );
 wp_set_current_user( 0 );
 check_alert( 3 === count( $messages ), 'rolling limit shared across IPs, address case and admin invitations' );
-check_alert( false !== strpos( test_post( 'confirm', $latest ), 'efc_alert=confirmed' ), 'blocked requests leave latest verification link usable' );
-delete_option( Event_Feed_Calendar_Alerts::PREFIX . $limited_id );
-$times = get_transient( 'efc_daily_' . $limited_id );
+check_alert( false !== strpos( test_post( 'confirm', $latest ), 'libreevents_alert=confirmed' ), 'blocked requests leave latest verification link usable' );
+delete_option( LibreEvents_Calendar_Alerts::PREFIX . $limited_id );
+$times = get_transient( 'libreevents_daily_' . $limited_id );
 $times[0] = time() - DAY_IN_SECONDS - 1;
-set_transient( 'efc_daily_' . $limited_id, $times, DAY_IN_SECONDS );
+set_transient( 'libreevents_daily_' . $limited_id, $times, DAY_IN_SECONDS );
 test_post( 'signup', $limited );
-delete_transient( 'efc_cooldown_' . $limited_id );
+delete_transient( 'libreevents_cooldown_' . $limited_id );
 test_post( 'signup', $limited );
 check_alert( 4 === count( $messages ), 'rolling window releases only the expired slot' );
-Event_Feed_Calendar_Alerts::forget_pending( $limited_id );
+LibreEvents_Calendar_Alerts::forget_pending( $limited_id );
 $messages = array();
 unset( $_SERVER['REMOTE_ADDR'] );
 test_post( 'signup', 'bad-email' );
@@ -178,8 +178,8 @@ test_post( 'confirm', $token );
 test_post( 'confirm', $token );
 foreach ( array(
 	array( 'post_status' => 'draft' ), array( 'post_password' => 'test' ),
-	array( 'meta_input' => array( '_ef_start_ts' => time() - 100 ) ),
-	array( 'meta_input' => array( '_ef_migrated_from' => 3, '_ef_start_ts' => time() + 86400 ) ),
+	array( 'meta_input' => array( '_libreevents_start_ts' => time() - 100 ) ),
+	array( 'meta_input' => array( '_libreevents_migrated_from' => 3, '_libreevents_start_ts' => time() + 86400 ) ),
 ) as $args ) {
 	run_alert( future_event( $args ) );
 }
@@ -191,36 +191,36 @@ run_alert( $previous );
 check_alert( count( $messages ) === 1, 'skip drafts, protected, past, migrated, withdrawn and edited events' );
 $id = future_event();
 run_alert( $id );
-do_action( 'efc_notify', $id );
+do_action( 'libreevents_notify', $id );
 wp_update_post( array( 'ID' => $id, 'post_title' => 'Changed' ) );
 run_alert( $id );
 check_alert( count( $messages ) === 2 && $messages[1]['to'] === $address && false !== strpos( $messages[1]['message'], get_permalink( $id ) ), 'one event message with a WordPress link after edit and cron replay' );
 $unsubscribe = mail_token( $messages[1], 'unsubscribe' );
-check_alert( $unsubscribe && false !== strpos( $messages[1]['message'], get_post_type_archive_link( 'ef_event' ) . '#efc-unsubscribe=' . $unsubscribe ), 'event mail includes an absolute unsubscribe link' );
+check_alert( $unsubscribe && false !== strpos( $messages[1]['message'], get_post_type_archive_link( 'libreevents_event' ) . '#efc-unsubscribe=' . $unsubscribe ), 'event mail includes an absolute unsubscribe link' );
 test_post( 'unsubscribe', $unsubscribe, false, 'GET' );
-check_alert( (bool) get_option( Event_Feed_Calendar_Alerts::PREFIX . substr( $unsubscribe, 0, 64 ) ), 'opening an unsubscribe link alone does not cancel alerts' );
+check_alert( (bool) get_option( LibreEvents_Calendar_Alerts::PREFIX . substr( $unsubscribe, 0, 64 ) ), 'opening an unsubscribe link alone does not cancel alerts' );
 $feed = uniqid();
 $ics = "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:$feed\nSUMMARY:Feed walk\nDTSTART:" . gmdate( 'Ymd', time() + DAY_IN_SECONDS ) . "T120000Z\nEND:VEVENT\nEND:VCALENDAR";
-Event_Feed_Calendar_Importer::import_content( $ics, $feed, '', $settings );
-$state = get_option( Event_Feed_Calendar_Importer::OPT_STATE );
+LibreEvents_Calendar_Importer::import_content( $ics, $feed, '', $settings );
+$state = get_option( LibreEvents_Calendar_Importer::OPT_STATE );
 $imported = reset( $state[ $feed ]['posts'] );
 run_alert( $imported );
-Event_Feed_Calendar_Importer::import_content( $ics, $feed, '', $settings );
+LibreEvents_Calendar_Importer::import_content( $ics, $feed, '', $settings );
 run_alert( $imported );
 check_alert( count( $messages ) === 3 && false !== strpos( $messages[2]['subject'], 'Feed walk' ), 'one alert after import metadata is saved' );
 // An event already published before alerts were installed has no publication marker.
 wp_update_post( array( 'ID' => $imported, 'post_status' => 'draft' ) );
-delete_post_meta( $imported, '_efc_seen_publication' );
-update_post_meta( $imported, '_ef_removed_status', 'publish' );
-Event_Feed_Calendar_Importer::import_content( $ics, $feed, '', $settings );
-check_alert( 'publish' === get_post_status( $imported ) && ! wp_next_scheduled( 'efc_notify', array( $imported ) ), 'restoring a legacy feed event does not send another alert' );
-delete_post_meta( $previous, '_efc_seen_publication' );
+delete_post_meta( $imported, '_libreevents_seen_publication' );
+update_post_meta( $imported, '_libreevents_removed_status', 'publish' );
+LibreEvents_Calendar_Importer::import_content( $ics, $feed, '', $settings );
+check_alert( 'publish' === get_post_status( $imported ) && ! wp_next_scheduled( 'libreevents_notify', array( $imported ) ), 'restoring a legacy feed event does not send another alert' );
+delete_post_meta( $previous, '_libreevents_seen_publication' );
 wp_update_post( array( 'ID' => $previous, 'post_status' => 'draft' ) );
 wp_update_post( array( 'ID' => $previous, 'post_status' => 'publish' ) );
-check_alert( ! wp_next_scheduled( 'efc_notify', array( $previous ) ), 'republishing a pre-upgrade event stays silent' );
+check_alert( ! wp_next_scheduled( 'libreevents_notify', array( $previous ) ), 'republishing a pre-upgrade event stays silent' );
 $draft = future_event( array( 'post_status' => 'draft' ) );
 wp_update_post( array( 'ID' => $draft, 'post_status' => 'publish' ) );
-check_alert( (bool) wp_next_scheduled( 'efc_notify', array( $draft ) ), 'a genuinely new draft still schedules on first publication' );
+check_alert( (bool) wp_next_scheduled( 'libreevents_notify', array( $draft ) ), 'a genuinely new draft still schedules on first publication' );
 $queued = future_event();
 wp_set_current_user( 1 );
 $disabled = set_alerts( false );
@@ -228,7 +228,7 @@ wp_set_current_user( 0 );
 check_alert( ! $disabled, 'admin can turn off signups and delivery' );
 run_alert( $queued );
 check_alert( count( $messages ) === 3, 'switching off cancels pending delivery' );
-check_alert( false !== strpos( test_post( 'unsubscribe', $unsubscribe, false ), 'efc_alert=removed' ), 'signed-out unsubscribe works without a signup nonce' );
+check_alert( false !== strpos( test_post( 'unsubscribe', $unsubscribe, false ), 'libreevents_alert=removed' ), 'signed-out unsubscribe works without a signup nonce' );
 wp_set_current_user( 1 );
 check_alert( set_alerts( true ) !== $generation, 're-enabling uses a new queue generation' );
 wp_set_current_user( 0 );
@@ -237,8 +237,8 @@ check_alert( count( $messages ) === 3, 'unsubscribe still works while delivery i
 
 test_post( 'signup', 'expired@example.test' );
 $expired = mail_token( end( $messages ), 'confirm' );
-delete_transient( 'efc_pending_' . substr( $expired, 0, 64 ) );
-check_alert( false !== strpos( test_post( 'confirm', $expired ), 'efc_alert=invalid' ), 'expired confirmation refused' );
+delete_transient( 'libreevents_pending_' . substr( $expired, 0, 64 ) );
+check_alert( false !== strpos( test_post( 'confirm', $expired ), 'libreevents_alert=invalid' ), 'expired confirmation refused' );
 for ( $i = 1; $i <= 21; $i++ ) {
 	$_SERVER['REMOTE_ADDR'] = '192.0.2.' . $i;
 	test_post( 'signup', "subscriber$i@example.test" );
@@ -258,14 +258,14 @@ check_alert( 21 === count( array_unique( array_filter( $links ) ) ), 'each batch
 $recipients = array_column( $messages, 'to' );
 check_alert( count( $messages ) === 21 && count( array_unique( $recipients ) ) === 21
 	&& ! in_array( 'late@example.test', $recipients, true ), 'remaining recipients included once and no retroactive delivery' );
-check_alert( class_exists( 'Event_Feed_Calendar_Subscribers' ), 'subscriber management available' );
+check_alert( class_exists( 'LibreEvents_Calendar_Subscribers' ), 'subscriber management available' );
 
 function subscribers_page( $view, $search = '', $page = 1 ) {
 	$_GET = array( 'view' => $view );
-	$_POST = array( '_efc_list_nonce' => wp_create_nonce( 'efc_list_subscribers' ), 'efc_search' => $search, 'efc_page' => $page );
+	$_POST = array( '_libreevents_list_nonce' => wp_create_nonce( 'libreevents_list_subscribers' ), 'libreevents_search' => $search, 'libreevents_page' => $page );
 	ob_start();
 	try {
-		Event_Feed_Calendar_Subscribers::render();
+		LibreEvents_Calendar_Subscribers::render();
 		return ob_get_contents();
 	} finally {
 		ob_end_clean();
@@ -276,10 +276,10 @@ function manage_subscriber( $op, $email = '', $id = '', $nonce = null, $method =
 	$_SERVER['REQUEST_METHOD'] = $method;
 	$_POST = array(
 		'operation' => $op, 'email' => $email, 'subscriber' => $id,
-		'_efc_nonce' => $nonce ?? wp_create_nonce( 'efc_' . $op ),
+		'_libreevents_nonce' => $nonce ?? wp_create_nonce( 'libreevents_' . $op ),
 	);
 	try {
-		do_action( 'admin_post_efc_manage_subscribers' );
+		do_action( 'admin_post_libreevents_manage_subscribers' );
 	} catch ( RuntimeException $result ) {
 		return $result->getMessage();
 	} finally {
@@ -288,20 +288,20 @@ function manage_subscriber( $op, $email = '', $id = '', $nonce = null, $method =
 	return '';
 }
 function removal_nonce( $html ) {
-	preg_match( '/name="subscriber"[^>]+>\s*<input type="hidden" name="_efc_nonce" value="([^"]+)"/', $html, $match );
+	preg_match( '/name="subscriber"[^>]+>\s*<input type="hidden" name="_libreevents_nonce" value="([^"]+)"/', $html, $match );
 	return $match[1] ?? '';
 }
-$history = get_option( 'efc_history_' . $batch );
+$history = get_option( 'libreevents_history_' . $batch );
 check_alert( 21 === $history['accepted'] && 0 === $history['failed'] && $history['last'] && false === strpos( serialize( $history ), '@' ), 'history aggregates both batches without storing addresses' );
 $accept_mail = false;
 $rejected = future_event( array( 'post_title' => 'Cancelled mail' ) );
 run_alert( $rejected );
-$failed = get_option( 'efc_history_' . $rejected );
+$failed = get_option( 'libreevents_history_' . $rejected );
 check_alert( 0 === $failed['accepted'] && 20 === $failed['failed'], 'failed attempts counted separately' );
 $accept_mail = true;
 run_alert( $rejected );
-do_action( 'efc_notify', $rejected );
-$failed = get_option( 'efc_history_' . $rejected );
+do_action( 'libreevents_notify', $rejected );
+$failed = get_option( 'libreevents_history_' . $rejected );
 check_alert( 2 === $failed['accepted'] && 20 === $failed['failed'], 'mixed results survive the next batch and replay' );
 $messages = array();
 wp_set_current_user( 0 );
@@ -311,7 +311,7 @@ try {
 } catch ( RuntimeException $error ) {
 	check_alert( 'denied' === $error->getMessage(), 'subscriber page restricted' );
 }
-check_alert( ! has_action( 'admin_post_nopriv_efc_manage_subscribers' ) && 'denied' === manage_subscriber( 'export' ), 'anonymous CSV access denied' );
+check_alert( ! has_action( 'admin_post_nopriv_libreevents_manage_subscribers' ) && 'denied' === manage_subscriber( 'export' ), 'anonymous CSV access denied' );
 wp_set_current_user( 1 );
 check_alert( 'denied' === manage_subscriber( 'invite', $address, '', 'bad' ) && 'denied' === manage_subscriber( 'invite', $address, '', null, 'GET' ) && ! $messages, 'management requires POST and nonce' );
 $invite = 'invite@example.test';
@@ -325,7 +325,7 @@ check_alert( 1 === count( $messages ) && $code && false !== strpos( $pending, $i
 $nonce = removal_nonce( $pending );
 check_alert( $nonce && 'denied' === manage_subscriber( 'cancel', '', $id, 'bad' ), 'cancel requires a record-specific nonce' );
 manage_subscriber( 'cancel', '', $id, $nonce );
-check_alert( false !== strpos( test_post( 'confirm', $code ), 'efc_alert=invalid' ) && false === strpos( subscribers_page( 'pending' ), $invite ), 'cancel invalidates the confirmation link' );
+check_alert( false !== strpos( test_post( 'confirm', $code ), 'libreevents_alert=invalid' ) && false === strpos( subscribers_page( 'pending' ), $invite ), 'cancel invalidates the confirmation link' );
 $invite = 'new@example.test';
 manage_subscriber( 'invite', $invite );
 $code = mail_token( end( $messages ), 'confirm' );
@@ -335,7 +335,7 @@ $confirmed = subscribers_page( 'confirmed', 'NEW@' );
 check_alert( false !== strpos( $confirmed, $invite ) && false === strpos( $confirmed, 'late@example.test' ) && false === strpos( subscribers_page( 'pending' ), $invite ), 'confirmed address searchable without unrelated matches' );
 manage_subscriber( 'invite', 'stillpending@example.test' );
 $stream = fopen( 'php://temp', 'w+' );
-Event_Feed_Calendar_Subscribers::write_csv( $stream );
+LibreEvents_Calendar_Subscribers::write_csv( $stream );
 rewind( $stream );
 $csv = stream_get_contents( $stream );
 fclose( $stream );
@@ -343,15 +343,15 @@ check_alert( 24 === substr_count( $csv, "\n" ) && false !== strpos( $csv, $invit
 check_alert( false !== strpos( subscribers_page( 'history' ), 'Cancelled mail' ) && false === strpos( subscribers_page( 'history' ), '@example.test' ), 'event history visible without subscriber details' );
 check_alert( 'denied' === manage_subscriber( 'remove', '', $id, 'bad' ), 'invalid removal denied' );
 manage_subscriber( 'remove', '', $id, removal_nonce( $confirmed ) );
-check_alert( ! get_option( Event_Feed_Calendar_Alerts::PREFIX . $id ) && false === strpos( subscribers_page( 'confirmed' ), $invite ), 'admin unsubscribe removes confirmed record' );
+check_alert( ! get_option( LibreEvents_Calendar_Alerts::PREFIX . $id ) && false === strpos( subscribers_page( 'confirmed' ), $invite ), 'admin unsubscribe removes confirmed record' );
 // Emulate a pending request created before the admin page was installed.
 $pending_id = substr( mail_token( end( $messages ), 'confirm' ), 0, 64 );
-$legacy = get_transient( 'efc_pending_' . $pending_id );
+$legacy = get_transient( 'libreevents_pending_' . $pending_id );
 unset( $legacy['expires'] );
-set_transient( 'efc_pending_' . $pending_id, $legacy, HOUR_IN_SECONDS );
+set_transient( 'libreevents_pending_' . $pending_id, $legacy, HOUR_IN_SECONDS );
 check_alert( false !== strpos( subscribers_page( 'pending' ), 'stillpending@example.test' ), 'legacy pending confirmation reads its existing timeout' );
-$old_id = hash_hmac( 'sha256', 'late@example.test', get_option( 'efc_alert_key' ) );
-check_alert( false !== strpos( subscribers_page( 'confirmed' ), 'late@example.test' ) && get_option( Event_Feed_Calendar_Alerts::PREFIX . $old_id ), 'prior subscriber stays confirmed' );
+$old_id = hash_hmac( 'sha256', 'late@example.test', get_option( 'libreevents_alert_key' ) );
+check_alert( false !== strpos( subscribers_page( 'confirmed' ), 'late@example.test' ) && get_option( LibreEvents_Calendar_Alerts::PREFIX . $old_id ), 'prior subscriber stays confirmed' );
 $_SERVER['REMOTE_ADDR'] = '192.0.2.201';
 foreach ( array( '+test', 'next1', 'next2', 'next3' ) as $name ) {
 	manage_subscriber( 'invite', $name . '@example.test' );
@@ -362,7 +362,7 @@ $second_page = subscribers_page( 'confirmed', 'example.test', 2 );
 check_alert( 25 === substr_count( $first_page, 'name="subscriber"' ) && 1 === substr_count( $second_page, 'name="subscriber"' )
 	&& false === strpos( $first_page, 'subscriber1@example.test' ) && false !== strpos( $second_page, 'subscriber1@example.test' ), 'pagination retains the filter and has no overlapping rows' );
 $stream = fopen( 'php://temp', 'w+' );
-Event_Feed_Calendar_Subscribers::write_csv( $stream );
+LibreEvents_Calendar_Subscribers::write_csv( $stream );
 rewind( $stream );
 $all = stream_get_contents( $stream );
 fclose( $stream );
@@ -374,12 +374,12 @@ $cached_code = mail_token( end( $messages ), 'confirm' );
 $cached_id = substr( $cached_code, 0, 64 );
 check_alert( false !== strpos( subscribers_page( 'pending' ), 'cached@example.test' ), 'pending requests are visible with external caching enabled' );
 test_post( 'confirm', $cached_code );
-check_alert( ! get_option( 'efc_pending_ref_' . $cached_id ) && get_option( Event_Feed_Calendar_Alerts::PREFIX . $cached_id ), 'confirmation removes pending cache reference' );
+check_alert( ! get_option( 'libreevents_pending_ref_' . $cached_id ) && get_option( LibreEvents_Calendar_Alerts::PREFIX . $cached_id ), 'confirmation removes pending cache reference' );
 wp_using_ext_object_cache( false );
 $before = count( $messages );
 set_alerts( false );
 manage_subscriber( 'invite', 'disabled@example.test' );
 check_alert( $before === count( $messages ) && false === strpos( subscribers_page( 'pending' ), 'stillpending' ), 'disabled delivery blocks new invites and hides invalidated requests' );
-Event_Feed_Calendar_Alerts::uninstall();
-check_alert( ! get_option( 'efc_alert_key' ) && ! get_option( Event_Feed_Calendar_Alerts::PREFIX . $old_id )
-	&& ! get_option( 'efc_history_' . $batch ) && ! get_transient( 'efc_pending_' . $pending_id ), 'uninstall removes subscriber records and history' );
+LibreEvents_Calendar_Alerts::uninstall();
+check_alert( ! get_option( 'libreevents_alert_key' ) && ! get_option( LibreEvents_Calendar_Alerts::PREFIX . $old_id )
+	&& ! get_option( 'libreevents_history_' . $batch ) && ! get_transient( 'libreevents_pending_' . $pending_id ), 'uninstall removes subscriber records and history' );

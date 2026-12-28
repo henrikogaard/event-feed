@@ -2,16 +2,16 @@
 /**
  * CLI test harness for the ICS parser (no WordPress needed).
  * Runs the same suite against both shipped copies of the parser:
- *   - Event_Feed_ICS_Parser (event-feed-importer plugin)
- *   - Event_Feed_Calendar_ICS_Parser (event-feed-calendar plugin)
+ *   - LibreEvents_Sync_Parser (libreevents-ics-sync plugin)
+ *   - LibreEvents_Calendar_ICS_Parser (libreevents-calendar plugin)
  *
  * Run: php tests/parser-test.php
  */
 
 error_reporting( E_ALL );
-require __DIR__ . '/../event-feed-importer/includes/class-ics-parser.php';
-require __DIR__ . '/../event-feed-calendar/includes/class-ics-parser.php';
-require __DIR__ . '/../event-feed-calendar/includes/class-grid.php';
+require __DIR__ . '/../libreevents-ics-sync/includes/class-ics-parser.php';
+require __DIR__ . '/../libreevents-calendar/includes/class-ics-parser.php';
+require __DIR__ . '/../libreevents-calendar/includes/class-grid.php';
 
 $GLOBALS['pass'] = 0;
 $GLOBALS['fail'] = 0;
@@ -63,7 +63,7 @@ function utc_fmt( DateTimeImmutable $dt ) {
 /**
  * Run the full parser suite against one class name.
  *
- * @param string $class Parser class (Event_Feed_ICS_Parser or Event_Feed_Calendar_ICS_Parser).
+ * @param string $class Parser class (LibreEvents_Sync_Parser or LibreEvents_Calendar_ICS_Parser).
  * @return int Number of failures in this suite.
  */
 function run_parser_suite( $class ) {
@@ -292,8 +292,8 @@ function run_parser_suite( $class ) {
 	return $GLOBALS['fail'] - $fail_before;
 }
 
-$fail_efi = run_parser_suite( 'Event_Feed_ICS_Parser' );
-$fail_efc = run_parser_suite( 'Event_Feed_Calendar_ICS_Parser' );
+$fail_efi = run_parser_suite( 'LibreEvents_Sync_Parser' );
+$fail_efc = run_parser_suite( 'LibreEvents_Calendar_ICS_Parser' );
 
 echo "\n";
 if ( $fail_efi > 0 || $fail_efc > 0 ) {

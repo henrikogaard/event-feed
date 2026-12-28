@@ -23,6 +23,9 @@ jobs:
       - name: ICS parser suite (120 checks)
         run: php tests/parser-test.php
 
+      - name: Calendar-wide ICS limits
+        run: php tests/limits-test.php
+
       - name: Month grid suite (31 checks)
         run: php tests/grid-test.php
 

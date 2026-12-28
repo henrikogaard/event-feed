@@ -8,10 +8,10 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SLUG = "event-feed-importer"
+SLUG = "libreevents-ics-sync"
 FILES = (
     "LICENSE",
-    "event-feed-importer.php",
+    "libreevents-ics-sync.php",
     "includes/class-ics-parser.php",
     "includes/class-importer.php",
     "readme.txt",

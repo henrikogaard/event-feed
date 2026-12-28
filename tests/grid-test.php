@@ -1,12 +1,12 @@
 <?php
 /**
- * CLI tests for Event_Feed_Calendar_Grid (month bucketing logic, no WordPress needed).
+ * CLI tests for LibreEvents_Calendar_Grid (month bucketing logic, no WordPress needed).
  *
  * Run: php tests/grid-test.php
  */
 
 error_reporting( E_ALL );
-require __DIR__ . '/../event-feed-calendar/includes/class-grid.php';
+require __DIR__ . '/../libreevents-calendar/includes/class-grid.php';
 
 $GLOBALS['pass'] = 0;
 $GLOBALS['fail'] = 0;
@@ -24,7 +24,7 @@ function check( $label, $cond ) {
 /**
  * Collect which ymd cells received which event titles.
  *
- * @param array $grid Result of Event_Feed_Calendar_Grid::build_month.
+ * @param array $grid Result of LibreEvents_Calendar_Grid::build_month.
  * @return array ymd => list of titles.
  */
 function cell_map( array $grid, array $events ) {
@@ -41,27 +41,27 @@ function cell_map( array $grid, array $events ) {
 
 echo "== covered_days ==\n";
 check( 'timed single-day',
-	array( 'first' => '2026-11-10', 'last' => '2026-11-10' ) === Event_Feed_Calendar_Grid::covered_days( '2026-11-10 14:00:00', '2026-11-10 15:00:00', false ) );
+	array( 'first' => '2026-11-10', 'last' => '2026-11-10' ) === LibreEvents_Calendar_Grid::covered_days( '2026-11-10 14:00:00', '2026-11-10 15:00:00', false ) );
 check( 'all-day multi-day spans dates',
-	array( 'first' => '2026-11-30', 'last' => '2026-12-02' ) === Event_Feed_Calendar_Grid::covered_days( '2026-11-30 00:00:00', '2026-12-02 23:59:59', true ) );
+	array( 'first' => '2026-11-30', 'last' => '2026-12-02' ) === LibreEvents_Calendar_Grid::covered_days( '2026-11-30 00:00:00', '2026-12-02 23:59:59', true ) );
 check( 'midnight end is exclusive',
-	array( 'first' => '2026-11-30', 'last' => '2026-11-30' ) === Event_Feed_Calendar_Grid::covered_days( '2026-11-30 22:00:00', '2026-12-01 00:00:00', false ) );
+	array( 'first' => '2026-11-30', 'last' => '2026-11-30' ) === LibreEvents_Calendar_Grid::covered_days( '2026-11-30 22:00:00', '2026-12-01 00:00:00', false ) );
 check( 'cross-midnight timed covers two days',
-	array( 'first' => '2026-11-30', 'last' => '2026-12-01' ) === Event_Feed_Calendar_Grid::covered_days( '2026-11-30 22:00:00', '2026-12-01 02:00:00', false ) );
+	array( 'first' => '2026-11-30', 'last' => '2026-12-01' ) === LibreEvents_Calendar_Grid::covered_days( '2026-11-30 22:00:00', '2026-12-01 02:00:00', false ) );
 check( 'zero-length event covers its day',
-	array( 'first' => '2026-11-05', 'last' => '2026-11-05' ) === Event_Feed_Calendar_Grid::covered_days( '2026-11-05 09:00:00', '2026-11-05 09:00:00', false ) );
+	array( 'first' => '2026-11-05', 'last' => '2026-11-05' ) === LibreEvents_Calendar_Grid::covered_days( '2026-11-05 09:00:00', '2026-11-05 09:00:00', false ) );
 check( 'all-day same-day',
-	array( 'first' => '2026-11-30', 'last' => '2026-11-30' ) === Event_Feed_Calendar_Grid::covered_days( '2026-11-30 00:00:00', '2026-11-30 23:59:59', true ) );
+	array( 'first' => '2026-11-30', 'last' => '2026-11-30' ) === LibreEvents_Calendar_Grid::covered_days( '2026-11-30 00:00:00', '2026-11-30 23:59:59', true ) );
 
 echo "== covers_date ==\n";
 check( 'covers mid-day',
-	Event_Feed_Calendar_Grid::covers_date( '2026-12-01 08:00:00', '2026-12-01 10:00:00', false, '2026-12-01' ) );
+	LibreEvents_Calendar_Grid::covers_date( '2026-12-01 08:00:00', '2026-12-01 10:00:00', false, '2026-12-01' ) );
 check( 'all-day covers last day',
-	Event_Feed_Calendar_Grid::covers_date( '2026-12-01 00:00:00', '2026-12-03 23:59:59', true, '2026-12-03' ) );
+	LibreEvents_Calendar_Grid::covers_date( '2026-12-01 00:00:00', '2026-12-03 23:59:59', true, '2026-12-03' ) );
 check( 'day before start not covered',
-	! Event_Feed_Calendar_Grid::covers_date( '2026-12-01 08:00:00', '2026-12-01 10:00:00', false, '2026-11-30' ) );
+	! LibreEvents_Calendar_Grid::covers_date( '2026-12-01 08:00:00', '2026-12-01 10:00:00', false, '2026-11-30' ) );
 check( 'midnight end excludes final date',
-	! Event_Feed_Calendar_Grid::covers_date( '2026-11-30 22:00:00', '2026-12-01 00:00:00', false, '2026-12-01' ) );
+	! LibreEvents_Calendar_Grid::covers_date( '2026-11-30 22:00:00', '2026-12-01 00:00:00', false, '2026-12-01' ) );
 
 echo "== build_month structure ==\n";
 $events = array(
@@ -72,7 +72,7 @@ $events = array(
 	array( 'title' => 'EarlyNov', 's' => '2026-11-03 09:00:00', 'e' => '2026-11-03 10:00:00', 'allday' => false ),
 );
 
-$grid = Event_Feed_Calendar_Grid::build_month( '2026-11', 1, $events );
+$grid = LibreEvents_Calendar_Grid::build_month( '2026-11', 1, $events );
 check( 'valid month accepted', null !== $grid );
 if ( $grid ) {
 	check( 'week starts on Monday', 'Mon' === $grid['weekdays'][0] );
@@ -96,14 +96,14 @@ if ( $grid ) {
 }
 
 echo "== build_month other layouts ==\n";
-$grid_aug = Event_Feed_Calendar_Grid::build_month( '2026-08', 0, array() );
+$grid_aug = LibreEvents_Calendar_Grid::build_month( '2026-08', 0, array() );
 check( 'Aug 2026 (Sunday start, Sat first) accepted', null !== $grid_aug );
 if ( $grid_aug ) {
 	check( 'Aug grid begins Sun Jul 26', '2026-07-26' === $grid_aug['weeks'][0][0]['ymd'] );
 	check( 'weekdays start on Sun', 'Sun' === $grid_aug['weekdays'][0] );
 }
 
-$grid_feb = Event_Feed_Calendar_Grid::build_month( '2026-02', 1, array() );
+$grid_feb = LibreEvents_Calendar_Grid::build_month( '2026-02', 1, array() );
 check( 'Feb 2026 accepted', null !== $grid_feb );
 if ( $grid_feb ) {
 	check( 'Feb 2026 has 5 weeks (lead 6, 28 days)', 5 === count( $grid_feb['weeks'] ) );
@@ -111,8 +111,8 @@ if ( $grid_feb ) {
 	check( 'Feb 2026 in-month Feb 1 cell', '2026-02-01' === $grid_feb['weeks'][0][6]['ymd'] );
 }
 
-check( 'invalid month rejected (2026-13)', null === Event_Feed_Calendar_Grid::build_month( '2026-13', 1, array() ) );
-check( 'invalid month rejected (abc)', null === Event_Feed_Calendar_Grid::build_month( 'abc', 1, array() ) );
+check( 'invalid month rejected (2026-13)', null === LibreEvents_Calendar_Grid::build_month( '2026-13', 1, array() ) );
+check( 'invalid month rejected (abc)', null === LibreEvents_Calendar_Grid::build_month( 'abc', 1, array() ) );
 
 echo "\n";
 if ( $GLOBALS['fail'] > 0 ) {
