@@ -113,6 +113,35 @@ The last two concern the legacy path constants defined for theme overrides.
 Retest before submitting a revised ZIP. WordPress.org assigns the slug
 during submission and reviews the plugin separately.
 
+## LibreEvents verification on 28 December 2026
+
+The three ZIPs at `6d41e08` were rebuilt and compared with the packaged files.
+Each includes the GPL license. Only the full Calendar ZIP loads website and
+Facebook sources.
+
+| Package | SHA-256 |
+| --- | --- |
+| ICS Sync 1.0.3 | `541cce6731723fd594511d77d7e0e5882fc786863b14e16383a578f458757fcb` |
+| Calendar 1.5.0 for WordPress.org | `28d75cd4e3c9aea01e8a708bb975353f203411bd6ce8ddf63be280cd12a34f8a` |
+| Full Calendar 1.5.0 | `e36c0dd5a8ff29e72ad927fd165b5414cc45d9aa67c4c4b0306f611f41a40e6c` |
+
+Local tests ran on disposable WordPress sites with SQLite and PHP WebAssembly.
+ICS Sync passed on WordPress 6.9 and 7.2 with The Events Calendar 6.18.7.1.
+Calendar passed fresh-install and 1.4.0 upgrade checks on WordPress 6.0 and 7.2.
+The upgrade preserved event IDs, local edits, venue assignments, subscriptions, RSVP
+and waiting list records. On 7.2, the full edition loaded web sources and switching to the
+directory edition paused them without dropping their settings. A 1.4.0 archive template rendered
+the migrated event in Bokmål. Outgoing test mail was intercepted.
+
+Plugin Check 2.2.0 ran 36 checks including runtime checks on each installed
+directory ZIP on WordPress 7.2. Neither package reported errors. ICS Sync
+had one warning for the metadata query that recovers a missing event mapping.
+Calendar had 31 database warnings for event queries, subscriber lookups and
+the upgrade that renames existing options while preserving IDs. One additional
+warning concerned the path constants supplied only to old theme overrides.
+These aliases let existing sites use their own copied templates. Fresh installs
+use the LibreEvents names.
+
 ## Check the candidate ZIP
 
 1. Confirm the maintainer's WordPress.org username, monitored email and
