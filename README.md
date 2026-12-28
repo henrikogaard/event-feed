@@ -1,43 +1,58 @@
-# Event Feed plugins: clean-room replacement for The Events Calendar + Event Aggregator
+# LibreEvents for WordPress
 
-Two independent WordPress plugins, built from scratch (no code from The Events
-Calendar / Modern Tribe). Both include an RFC 5545 ICS engine.
+Two free, open-source WordPress plugins for publishing and syncing events.
+Both use an independently implemented RFC 5545 iCalendar parser.
 
-- **Event Feed Importer** — for keeping The Events Calendar (free, GPL) and
-  replacing only the paid Event Aggregator import service.
-- **Event Feed Calendar** — the full clean-room rewrite: a complete standalone
-  events calendar *with* the automatic ICS import included, plus a one-time
-  migrator from The Events Calendar.
-
-Choose ONE:
+- **LibreEvents ICS Sync for The Events Calendar** adds scheduled feed
+  imports and file uploads to an existing installation of The Events Calendar.
+- **LibreEvents Calendar** runs on its own. It includes scheduled imports
+  and a one-time migration tool for sites moving from The Events Calendar.
 
 | Situation | Install |
 |---|---|
-| You want to keep using The Events Calendar (it stays free forever) | `event-feed-importer.zip` |
-| Standalone calendar with ICS, website and Facebook sources | [Full Calendar ZIP](event-feed-calendar.zip) |
-| Standalone calendar with ICS sources only | [WordPress.org candidate ZIP](distribution/calendar/event-feed-calendar.zip) |
+| Keep using The Events Calendar | [ICS Sync ZIP](libreevents-ics-sync.zip) |
+| Standalone calendar with ICS, website and Facebook sources | [Full Calendar ZIP](libreevents-calendar.zip) |
+| Standalone calendar with ICS sources only | [WordPress.org candidate ZIP](distribution/calendar/libreevents-calendar.zip) |
 
 ## Install
 
-In WordPress admin, go to **Plugins → Add New → Upload Plugin**, choose the
-ZIP for your setup and activate it.
+If you use Event Feed Importer or Event Feed Calendar, follow the
+[upgrade instructions](#upgrading-from-event-feed) first. For a fresh install,
+go to **Plugins → Add New → Upload Plugin** and activate the ZIP for your setup.
 
-- **Importer** requires WordPress 6.9+, PHP 7.4+ and an active copy of
+- **ICS Sync** requires WordPress 6.9+, PHP 7.4+ and an active copy of
   [The Events Calendar](https://wordpress.org/plugins/the-events-calendar/).
-  See the [Importer guide](event-feed-importer/readme.txt) for supported feeds,
-  removal behavior, privacy and file uploads. When upgrading to 1.0.2, retest
-  any internal feed that used the `efi_fetch_allow_private` filter. Previews
-  and imports now use WordPress's URL checks for every request and redirect.
-  The old filter has been removed. Remote calendars are limited to 5 MiB.
-- **Calendar** can replace The Events Calendar. Keep the old plugin active
-  during migration and start with an unused archive slug. Both editions
-  require WordPress 6.0+ and PHP 7.4+.
+  See the [ICS Sync guide](libreevents-ics-sync/readme.txt) for supported feeds,
+  removal behavior, privacy and file uploads.
+- **Calendar** requires WordPress 6.0+ and PHP 7.4+ in either edition. To
+  [copy events from The Events Calendar](#migrating-from-the-events-calendar),
+  keep The Events Calendar active during migration and use a spare archive slug.
 
-### Upgrading Calendar to 1.4.0
+### Upgrading from Event Feed
 
-Back up the site. Both editions use the same plugin folder. Use **Replace
-current with uploaded** to switch in place. Deleting the plugin through
-WordPress removes its settings, subscribers and RSVP records.
+1. Back up the site and database. Let queued Calendar notifications finish
+   first. Deactivation cancels pending mail batches. Deactivate Event Feed Importer or Event
+   Feed Calendar. Leave it installed until you verify the migration. Deleting
+   it first removes settings and can erase participation records.
+2. Upload and activate **LibreEvents ICS Sync 1.0.3** or **LibreEvents
+   Calendar 1.5.0**. Each installs in a new folder and migrates saved options
+   on activation. Keep The Events Calendar active if you use ICS Sync.
+3. Verify saved sources, the next scheduled run and an unchanged reimport.
+   Check that existing event IDs and links still work. For Calendar, also
+   check subscribers, RSVPs, waiting lists and your theme overrides. Clear
+   cached calendar pages. To roll back, restore the backup including the
+   database. Reactivating the old code alone cannot undo the migration.
+
+Retest internal feeds that relied on the retired `efi_fetch_allow_private`
+or `efc_fetch_allow_private` filters. Both plugins validate remote requests
+and redirects through WordPress and limit downloads to 5 MiB.
+
+### Choosing a Calendar edition
+
+Once you use LibreEvents Calendar, both ZIPs share the `libreevents-calendar`
+folder. Choose **Replace current with uploaded** to switch editions in place.
+Deleting the plugin through WordPress removes its settings, subscribers and
+RSVP records.
 
 - Review older corrections under **Keep local values** before the first
   sync. Calendar compares existing events with the last unchanged source
@@ -51,12 +66,8 @@ WordPress removes its settings, subscribers and RSVP records.
 - The **directory ZIP** pauses non-ICS sources. Their settings, events and
   import history stay in place. Switching back to the full ZIP resumes
   them. Review **Events → Feeds & Import** after switching.
-- Both editions use WordPress's safe HTTP requests and limit remote feeds
-  to 5 MiB. Retest internal feeds that used `efc_fetch_allow_private`, which
-  was removed. Enable forecasts explicitly if you want weather and tide data.
-  Clear cached calendar pages and compare custom template overrides with
-  the updated templates.
-- Themes can use the `event_feed_calendar_event_details` filter to show
+- Enable forecasts explicitly if you want weather and tide data.
+- Themes can use the `libreevents_calendar_event_details` filter to show
   who runs an external event. The callback receives the details array and
   the event post ID. Set `attribution` to plain text and return the array.
   Set `cats` to an empty string to omit category links for that event.
@@ -67,7 +78,7 @@ WordPress removes its settings, subscribers and RSVP records.
 1. Google Calendar → gear → Settings → select the calendar.
 2. "Integrate calendar" → **Secret address in iCal format** → copy the URL
    (ends in `basic.ics`).
-3. Open **Events → ICS Feeds** for Importer or **Events → Feeds & Import**
+3. Open **Events → ICS Feeds** for ICS Sync or **Events → Feeds & Import**
    for Calendar. Paste the URL into the feed list.
    - one source per line
    - optional category prefix: `Concerts :: https://.../basic.ics`
@@ -113,7 +124,7 @@ html https://example.com/list {"item":".event","title":"h3 a","start":".start@da
 
 Website events without stable IDs may be replaced when their title or
 date changes. Facebook events with an ID can follow a moved start time.
-Event Feed Calendar keeps previously imported events if a scrape is incomplete.
+LibreEvents Calendar keeps previously imported events if a scrape is incomplete.
 See the withdrawal rules below.
 
 ## What the importer handles
@@ -129,8 +140,10 @@ See the withdrawal rules below.
 - Dedup: events are matched per calendar UID; unchanged events are not
   rewritten. The removal policy is configurable (draft / trash / leave).
 - Import window: 30 days back and 12 months ahead by default (settings).
-- Hard caps for pathological feeds (5,000 occurrences per series,
-  100,000 expansion steps) with warnings in the log.
+- Each ICS feed or file can contain up to 10,000 `VEVENT` components.
+  All series share limits of 5,000 candidate occurrences in the import
+  window and 100,000 recurrence steps per parse. Exceeding any limit stops
+  that import before it changes events. Split a large feed at the source.
 
 Not supported: Meetup/Facebook/Eventbrite (vendor services), OAuth Google
 Calendar access (the secret iCal address replaces it), RDATE,
@@ -147,7 +160,7 @@ trigger it from the system crontab instead (recommended):
 
 and add `define( 'DISABLE_WP_CRON', true );` in `wp-config.php` if you like.
 
-## Event Feed Calendar specifics
+## LibreEvents Calendar specifics
 
 - WordPress edits to the title, description, website, dates and times,
   venue, organizer and categories are protected per occurrence. Dates,
@@ -168,8 +181,9 @@ and add `define( 'DISABLE_WP_CRON', true );` in `wp-config.php` if you like.
   `X-EFC-SNAPSHOT` calendar property so repeated reads of the same
   snapshot count only once. Without it, two complete imports count.
 
-- Custom post type `ef_event`, taxonomies: event categories, venues,
-  organizers (venues/organizers carry address/email/geo as term meta).
+- Fresh installs use the `libreevents_event` post type. Upgraded sites retain
+  `ef_event` and the original taxonomies and metadata so events, venues,
+  organizers and category assignments keep their IDs.
 - Front end: month grid (`/events/`), day lists, upcoming list, single event
   pages, keyword and date search, category/venue/organizer archives.
   Past events expand in place. Load more results without losing the
@@ -177,7 +191,7 @@ and add `define( 'DISABLE_WP_CRON', true );` in `wp-config.php` if you like.
   shortcode still shows three recent events if there are no upcoming events.
 - Subscribe from the archive using Apple Calendar, Google Calendar, Outlook
   or a copied HTTPS link. The full feed lives at the archive path plus
-  `calendar.ics` (plain permalinks use `/?efc_calendar_ics=1`). Keep the
+  `calendar.ics` (plain permalinks use `/?libreevents_calendar_ics=1`). Keep the
   archive slug stable after sharing the URL. The feed includes past and
   upcoming public scheduled posts, including manually added events. Each
   entry links back to WordPress for details. It never hands out import URLs.
@@ -296,14 +310,16 @@ and add `define( 'DISABLE_WP_CRON', true );` in `wp-config.php` if you like.
   editor's public credit overrides these values. A dash hides both.
 - Administrators see a warning after a failed import or when the most
   recent run is older than two intervals (at least one hour).
-- Shortcodes: `[event_calendar month="2026-12" cat="slug"]`,
-  `[event_list limit="10" days="60" cat="slug"]`. A legacy `[eventlist]`
-  tag is supported when no other plugin has registered it.
-- Widget: "Upcoming Events (Event Feed Calendar)".
+- Use `[libreevents_calendar month="2026-12" cat="slug"]` for the grid or
+  `[libreevents_list limit="10" days="60" cat="slug"]` for a list.
+  Only upgraded sites support the legacy `[event_calendar]`, `[event_list]`
+  and `[eventlist]` tags. Update existing pages to avoid shortcode conflicts.
+- Widget: "Upcoming Events (LibreEvents Calendar)".
 - Manual events: Events → Add Event (meta box with dates/times/all-day/URL).
 - Admin columns sortable by start/end date; per-feed status table; log.
-- Theme overrides: copy `templates/archive.php` /
-  `templates/single-event.php` to `yourtheme/event-feed-calendar/`.
+- For theme overrides, copy `templates/archive.php` or
+  `templates/single-event.php` to `yourtheme/libreevents-calendar/`.
+  Reapply customizations from `yourtheme/event-feed-calendar/` to the new templates.
 - Styling: `assets/calendar.css` (CSS variables at the top).
 
 ### Migrating from The Events Calendar
@@ -317,7 +333,7 @@ and add `define( 'DISABLE_WP_CRON', true );` in `wp-config.php` if you like.
 3. Verify the temporary archive, then set the archive and optional single
    event slugs to the old paths. Deactivate The Events Calendar and check
    the menu, old event links, list, month, day and downloads while signed out.
-4. To roll back, deactivate Event Feed Calendar and reactivate The Events
+4. To roll back, deactivate LibreEvents Calendar and reactivate The Events
    Calendar. Refresh permalinks if needed. The original records are preserved.
    Changes made in the replacement do not sync back to the originals.
 
@@ -332,6 +348,7 @@ Pure-PHP logic is CLI-tested in `tests/` (no WordPress needed):
 
 ```
 php tests/parser-test.php   # 120 checks: RFC 5545 parser, recurrence, tz, overrides
+php tests/limits-test.php   # feed-wide limits, exceptions and recovery in both plugins
 php tests/grid-test.php     # 31 checks: month grid bucketing math
 php tests/scraper-test.php  # 70 checks: CSS selectors, date parsing, JSON-LD, Facebook extraction
 ```
@@ -339,7 +356,7 @@ php tests/scraper-test.php  # 70 checks: CSS selectors, date parsing, JSON-LD, F
 Integration tests write synthetic posts, options and cron entries. Use
 fresh disposable WordPress sites with administrator ID 1 for each suite.
 
-For Importer, activate The Events Calendar and Event Feed Importer with
+For ICS Sync, activate The Events Calendar and LibreEvents ICS Sync with
 default settings. The suite intercepts the test feed and runs WordPress's
 uninstall routine at the end.
 
@@ -347,7 +364,17 @@ uninstall routine at the end.
 EFC_TEST_WP=/path/to/disposable/wordpress php tests/importer-test.php
 ```
 
-For Calendar, activate Event Feed Calendar alone. The migration test
+To test an upgrade, use a separate, fresh site with Event Feed Calendar 1.4.0
+active. Run the first command, activate the LibreEvents Calendar ZIP in
+WordPress, then run the second. The test deactivates the old plugin, runs
+its uninstall routine and checks the migrated data.
+
+```sh
+EFC_TEST_WP=/path/to/disposable/wordpress php tests/calendar-upgrade-test.php prepare
+EFC_TEST_WP=/path/to/disposable/wordpress php tests/calendar-upgrade-test.php verify
+```
+
+For the other Calendar tests, activate LibreEvents Calendar alone. The migration test
 registers a test post type for the legacy records.
 
 ```sh
@@ -373,7 +400,7 @@ and interrupted downloads with mocked HTTP responses.
 EFC_TEST_WP=/path/to/disposable/wordpress php tests/calendar-directory-test.php
 ```
 
-See the [WordPress.org guide](docs/wordpress-org.md#event-feed-calendar)
+See the [WordPress.org guide](docs/wordpress-org.md#libreevents-calendar)
 to build and verify both Calendar ZIPs.
 
 ## Uninstalling
@@ -386,20 +413,20 @@ in the database.
 
 Copyright © 2026 Henrik Øgård.
 
-Event Feed Calendar and Event Feed Importer are licensed under the
+LibreEvents Calendar and LibreEvents ICS Sync for The Events Calendar are licensed under the
 [GNU General Public License, version 2 or later](LICENSE).
 
 ## Files
 
 ```
-event-feed-importer/          # ICS auto-import into The Events Calendar
+libreevents-ics-sync/         # ICS auto-import into The Events Calendar
   readme.txt                  # directory listing and usage guide
-  event-feed-importer.php     # bootstrap: settings page, cron, actions
+  libreevents-ics-sync.php    # settings page, cron, actions
   uninstall.php               # remove the plugin's settings and scheduled job
   includes/class-ics-parser.php
   includes/class-importer.php # writes tribe_events + TEC meta
-event-feed-calendar/          # full standalone rewrite
-  event-feed-calendar.php     # full edition loader
+libreevents-calendar/         # full standalone calendar
+  libreevents-calendar.php    # full edition loader
   includes/class-plugin.php   # activation, cron, settings, source parsing
   includes/class-web-sources.php # full edition website and Facebook imports
   includes/class-post-types.php
@@ -407,7 +434,7 @@ event-feed-calendar/          # full standalone rewrite
   includes/class-subscribers.php # subscriber management, CSV and notification history
   includes/class-grid.php     # pure month-grid math (CLI tested)
   includes/class-ics-parser.php
-  includes/class-importer.php # source dispatch (ics/fb/html) + ef_event writes
+  includes/class-importer.php # source dispatch (ics/fb/html) and event updates
   includes/class-dom.php      # minimal CSS selector engine (CLI tested)
   includes/class-dates.php    # tolerant date parsing (CLI tested)
   includes/class-scraper.php  # JSON-LD + CSS-selector website scraping (CLI tested)
@@ -421,9 +448,9 @@ event-feed-calendar/          # full standalone rewrite
   templates/single-event.php
   assets/calendar.css
 distribution/calendar/        # ICS-only release
-  event-feed-calendar.php     # directory loader
+  libreevents-calendar.php    # directory loader
   readme.txt                  # WordPress.org listing
-  event-feed-calendar.zip     # submission ZIP
+  libreevents-calendar.zip    # submission ZIP
   assets/                     # screenshots for SVN
 tests/
   fixtures/google-export.ics  # Google-style ICS fixture with VTIMEZONEs
@@ -433,6 +460,7 @@ tests/
   fixtures/facebook-listing.html
   alerts-test.php
   parser-test.php
+  limits-test.php
   grid-test.php
   scraper-test.php
 ```

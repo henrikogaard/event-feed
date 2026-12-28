@@ -1,64 +1,73 @@
-# Publishing Event Feed on WordPress.org
+# Publishing LibreEvents on WordPress.org
 
-**Event Feed Importer** is awaiting manual review. **Event Feed Calendar**
-is a separate standalone plugin. Wait for the Importer review to close
-before submitting Calendar. WordPress.org
+**Event Feed Importer** is on hold for corrections. Its proposed replacement
+is **LibreEvents ICS Sync for The Events Calendar**. Neither LibreEvents
+candidate has been submitted or approved. Wait for the existing review to close
+before submitting **LibreEvents Calendar**. WordPress.org
 [normally accepts one pending submission per author](https://developer.wordpress.org/plugins/wordpress-org/plugin-developer-faq/).
 
 ## Prepare each listing
 
-### Event Feed Importer
+### LibreEvents ICS Sync for The Events Calendar
 
-The [Importer listing](../event-feed-importer/readme.txt) targets
-`event-feed-importer`. WordPress 6.9 or later and an active copy of
+The [ICS Sync listing](../libreevents-ics-sync/readme.txt) targets
+`libreevents-ics-sync`. WordPress 6.9 or later and an active copy of
 [The Events Calendar](https://wordpress.org/plugins/the-events-calendar/)
 are required. The plugin declares this [dependency](https://make.wordpress.org/core/2024/03/05/introducing-plugin-dependencies-in-wordpress-6-5/)
 in its PHP header and checks for the events post type at runtime.
 
 On 21 December 2026, [henrikogaard](https://profiles.wordpress.org/henrikogaard/)
-submitted version 1.0.2. WordPress.org assigned the initial slug
-`event-feed-importer` and the automated scan passed. The submission is
-awaiting manual review. Use the [existing submission](https://wordpress.org/plugins/developers/add/)
-for any corrections. The slug becomes permanent on approval.
-
-The submitted [ZIP](../event-feed-importer.zip) was built from commit
-`4f3756b` and has SHA-256
+submitted Event Feed Importer 1.0.2 as `event-feed-importer`. The original
+ZIP was built from commit `4f3756b` and has SHA-256
 `5ee55fa799cbce4ae9c78b8f60398f6715ccba6bd6250302c5c42ba655427fb0`.
 
-To rebuild the Importer ZIP from the repository root, run the following
+On 26 December 2026, the review requested a more distinctive name, longer
+prefixes and recurrence limits across each calendar. WordPress.org allows
+90 days to address the review.
+
+1. Test the [1.0.3 candidate](../libreevents-ics-sync.zip), including
+   [migration from 1.0.2](../README.md#upgrading-from-event-feed).
+2. With approval, upload it to the [existing submission](https://wordpress.org/plugins/developers/add/)
+   under `henrikogaard`.
+3. With permission to send, reply briefly to the original **review email**.
+   Explicitly request the permalink change from `event-feed-importer` to
+   `libreevents-ics-sync`. Renaming the ZIP and display name alone leaves
+   the permalink unchanged. Confirm the slug before approval makes it permanent.
+
+To rebuild the ICS Sync ZIP from the repository root, run the following
 command with Python 3.8 or later. It uses an explicit list of runtime files,
 includes the root license and prints the SHA-256 checksum. Update the file
 list in [the packaging script](../tools/package-importer.py) when adding
 runtime files.
 
 ```sh
-python3 tools/package-importer.py event-feed-importer.zip
+python3 tools/package-importer.py libreevents-ics-sync.zip
 ```
 
-### Event Feed Calendar
+### LibreEvents Calendar
 
 The [Calendar listing](../distribution/calendar/readme.txt) targets
-`event-feed-calendar`. Version 1.4.0 is a candidate and has not been
+`libreevents-calendar`. Version 1.5.0 is a candidate and has not been
 submitted. It runs without another calendar plugin.
 
 | Package | Intended use |
 | --- | --- |
-| [Directory ZIP](../distribution/calendar/event-feed-calendar.zip) | Submit this file to WordPress.org after approval. It imports ICS feeds and files. |
-| [Full ZIP](../event-feed-calendar.zip) | Use on sites that also need public Facebook or website sources. Distribute separately. |
+| [Directory ZIP](../distribution/calendar/libreevents-calendar.zip) | Submit this file to WordPress.org after approval. It imports ICS feeds and files. |
+| [Full ZIP](../libreevents-calendar.zip) | Use on sites that also need public Facebook or website sources. Distribute separately. |
 
-Switch editions by replacing the plugin in place. The plugin basename,
+When upgrading from Event Feed Calendar 1.4.0 or earlier, follow the
+[migration guide](../README.md#upgrading-from-event-feed). Once LibreEvents
+Calendar is installed, switch editions by replacing it in place. The plugin basename,
 post types, options and subscription records stay the same. The directory
 loader omits the website and Facebook modules, even if a manual update
 leaves old files behind. Administrators see which source types are paused.
 The [review FAQ](https://developer.wordpress.org/plugins/wordpress-org/plugin-developer-faq/)
 explains the directory's concerns about scraping tools.
 
-**Before publication**, update any site using website imports to the full
-1.4.0 ZIP with the site owner's approval. Versions before 1.3.0 lack the
+Use the full 1.5.0 ZIP for sites that depend on website imports. Its
 [Update URI header](https://make.wordpress.org/core/2021/06/29/introducing-update-uri-plugin-header-in-wordpress-5-8/)
-that keeps the full edition on manual updates. Confirm that scheduled
-sources still run. Review the [upgrade notes](../README.md#upgrading-calendar-to-140)
-for changes to forecasts, request limits and theme overrides.
+keeps that edition on manual updates. Confirm that scheduled sources still
+run and that switching editions retains subscriptions and event links.
 
 Build from the repository root with Python 3.8 or later. The
 [packaging script](../tools/package-calendar.py) checks both loaders and
@@ -79,7 +88,7 @@ Calendar. The list uses three CC0 images bundled with Twenty Twenty-Five,
 [marshland birds](https://www.rawpixel.com/image/8799403) and
 [Akaka Falls flora](https://www.rawpixel.com/image/8802845).
 
-#### Calendar 1.3.0 verification on 21 December 2026
+#### Event Feed Calendar 1.3.0 verification on 21 December 2026
 
 The packages built from `ee3d4e0` have the following SHA-256 checksums.
 
@@ -123,7 +132,7 @@ during submission and reviews the plugin separately.
    On disposable sites, install the ZIP from scratch and upgrade from the
    previous ZIP. Test the stated minimum and [current stable WordPress](https://wordpress.org/download/releases/).
    Verify activation, duplicate-free reimports, scheduled sync, deactivation
-   and uninstall. Test Importer with and without its dependency. Test
+   and uninstall. Test ICS Sync with and without its dependency. Test
    Calendar's subscriptions, RSVP and external-service choices with captured
    mail and synthetic events.
 5. Validate the final

@@ -1,10 +1,10 @@
-=== Event Feed Calendar ===
+=== LibreEvents Calendar ===
 Contributors: henrikogaard
 Tags: events, calendar, ics, rsvp, subscriptions
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.4.0
+Stable tag: 1.5.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -12,7 +12,7 @@ Publish events in a searchable list and month calendar. Sync iCalendar (ICS) fee
 
 == Description ==
 
-Bring several calendars together on one WordPress site. Create events by hand, upload an ICS file or schedule imports from calendar feeds. Event Feed Calendar works without another calendar plugin or an external account.
+Bring several calendars together on one WordPress site. Create events by hand, upload an ICS file or schedule imports from calendar feeds. LibreEvents Calendar works without another calendar plugin or an external account.
 
 * Show upcoming and past events, search by keyword or date, and filter by activity. Each event, category, venue and organizer has its own page.
 * Import timed, all-day and multi-day events across time zones. Recurring dates become separate events, including rescheduled occurrences.
@@ -21,11 +21,13 @@ Bring several calendars together on one WordPress site. Create events by hand, u
 * Offer email alerts for new events or a weekly digest. Subscribers can also request updates, cancellations and 24-hour reminders.
 * Collect attendance confirmations separately from alert subscriptions.
 
-Add `[event_calendar]` to a Shortcode block for a month grid or `[event_list limit="5" days="60"]` for up to five events in the next 60 days. Both accept category and venue slugs, for example `[event_calendar cat="concerts"]`.
+Add `[libreevents_calendar]` to a Shortcode block for a month grid or `[libreevents_list limit="5" days="60"]` for up to five events in the next 60 days. Both accept category and venue slugs, for example `[libreevents_calendar cat="concerts"]`.
 
 == Installation ==
 
-1. Install and activate Event Feed Calendar. You can publish events immediately under **Events > Add Event**.
+**Upgrading from Event Feed Calendar?** Back up the site and database. Deactivate the old plugin and leave it installed while you activate LibreEvents Calendar in its new folder. Check saved sources, event links, subscribers and RSVP records. Clear cached pages and update any theme overrides in `yourtheme/libreevents-calendar/`. Existing shortcodes remain available on upgraded sites.
+
+1. Install and activate LibreEvents Calendar. You can publish events immediately under **Events > Add Event**.
 2. To import a calendar, open **Events > Feeds & Import** as an administrator. Paste a direct ICS URL under **Test a source** to preview up to 12 occurrences.
 3. Add one URL per line under **Sources**. To assign a category, use a line like `Concerts :: https://example.org/concerts.ics`.
 4. Review **Post status** and **Event leaves the feed**. New events are published by default. Choose **Save settings** to start the schedule, then **Run now** to import immediately.
@@ -34,6 +36,10 @@ Add `[event_calendar]` to a Shortcode block for a month grid or `[event_list lim
 For a one-time import, select a local file under **Import an .ics file** and choose **Import file**.
 
 == Frequently Asked Questions ==
+
+= What if an ICS feed exceeds the processing limits? =
+
+Each feed or file can contain up to 10,000 VEVENT components. All events in that calendar share limits of 5,000 candidate occurrences in the import window and 100,000 recurrence steps. If any limit is exceeded, the import stops before changing events. Split the calendar into smaller feeds or files and try again.
 
 = Can I correct an imported event? =
 
@@ -49,7 +55,7 @@ Use a direct ICS link that your server can download without an interactive login
 
 = Can I switch from an installation that imports web pages? =
 
-Back up your site and check **Sources** first. The WordPress.org package imports ICS only. Switching in place keeps events and settings, but Facebook and website sources stop updating. Replace them with ICS feeds where available. Deleting the plugin through WordPress removes its settings.
+Back up your site and check **Sources** first. The WordPress.org package imports ICS only. Your events and settings remain in place, but Facebook and website sources stop updating. Replace them with ICS feeds where available. Deleting the plugin through WordPress removes its settings.
 
 = When do events update? =
 
@@ -134,6 +140,11 @@ Only administrators see the two lists in the event editor. The waiting list foll
 
 == Changelog ==
 
+= 1.5.0 =
+* Renames Event Feed Calendar to LibreEvents Calendar and migrates settings while preserving existing events and subscriptions.
+* Adds `[libreevents_calendar]` and `[libreevents_list]` and prefixes stored settings and actions to prevent conflicts with other plugins.
+* Checks recurrence limits across the entire ICS feed before changing events.
+
 = 1.4.0 =
 * Protects local corrections to imported events and lets editors return individual fields to the source.
 
@@ -154,6 +165,9 @@ Only administrators see the two lists in the event editor. The waiting list foll
 * Keeps missing future events until two complete imports confirm their absence.
 
 == Upgrade Notice ==
+
+= 1.5.0 =
+Back up your site and deactivate Event Feed Calendar before installing LibreEvents Calendar. Check the migration before removing the old plugin. This edition imports ICS only.
 
 = 1.4.0 =
 Back up your site before switching. This package imports ICS only. Existing settings and events remain in place, but Facebook and website sources stop updating. Clear cached calendar pages after upgrading. Enable waiting lists individually on eligible events.

@@ -9,7 +9,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SLUG = "event-feed-calendar"
+SLUG = "libreevents-calendar"
 SOURCE = ROOT / SLUG
 DIRECTORY = ROOT / "distribution" / "calendar"
 COMMON = (
@@ -31,9 +31,10 @@ COMMON = (
     "includes/class-post-types.php",
     "includes/class-shortcodes.php",
     "includes/class-subscribers.php",
+    "includes/class-storage.php",
     "includes/class-widget.php",
-    "languages/event-feed-calendar-nb_NO.mo",
-    "languages/event-feed-calendar-nb_NO.po",
+    "languages/libreevents-calendar-nb_NO.mo",
+    "languages/libreevents-calendar-nb_NO.po",
     "templates/alerts.php",
     "templates/archive.php",
     "templates/list.php",
@@ -59,7 +60,7 @@ def check_metadata(edition, version):
     readme = (edition / "readme.txt").read_text(encoding="utf-8")
     for expected, document in (
         (f" * Version: {version}", header),
-        (f"define( 'EVENT_FEED_CALENDAR_VERSION', '{version}' );", header),
+        (f"define( 'LIBREEVENTS_CALENDAR_VERSION', '{version}' );", header),
         (f" * Text Domain: {SLUG}", header),
         (f"Stable tag: {version}", readme),
         (f"= {version} =", readme),
